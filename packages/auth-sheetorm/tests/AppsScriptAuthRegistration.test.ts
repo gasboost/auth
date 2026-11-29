@@ -54,7 +54,6 @@ describe("Registration and account linking with the installed SheetORM version",
         emailPassword: {
           enabled: emailPassword,
           pepper: "test-pepper",
-          iterations: 1,
           passwordReset: { delivery },
         },
         appsScript: { enabled: appsScript },

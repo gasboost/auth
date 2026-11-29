@@ -1,7 +1,6 @@
 import type { EmailPasswordAuthConfig } from "../authentication/EmailPasswordAuthentication";
 import { authPattern } from "../AuthPattern";
 import { InvalidPasswordResetError } from "../domain/Errors";
-import { Password } from "../domain/Password";
 import { PasswordCredential } from "../domain/PasswordCredential";
 import { PasswordResetToken } from "../domain/PasswordResetToken";
 import { EmailPasswordIdentity } from "../identity/EmailPasswordIdentity";
@@ -104,14 +103,12 @@ export class AppsScriptAuthPassword {
       throw new InvalidPasswordResetError();
     }
 
-    const password = new Password(
+    const password = this.emailPassword.createPassword(
       newPassword,
       this.utilities,
-      this.emailPassword.pepper,
-      this.emailPassword.iterations,
     );
 
-    const hashedPassword = await password.hash(credential.account.id);
+    const hashedPassword = await password.hash();
 
     const updatedCredential = credential.resetPassword({
       token,

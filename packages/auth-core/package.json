@@ -1,6 +1,6 @@
 {
   "name": "@gasboost/auth",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Modern authentication for Google Apps Script with email/password, Apps Script authentication, sessions, and password reset.",
   "keywords": [
     "google-apps-script",
@@ -19,7 +19,9 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE.argon2-browser",
+    "LICENSE.argon2"
   ],
   "exports": {
     ".": {

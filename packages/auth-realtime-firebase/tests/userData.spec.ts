@@ -64,7 +64,7 @@ function setup<TData>(data: UserDataProvider<TData>) {
       ),
     },
     session: { storageType: "properties" },
-    emailPassword: { enabled: true, pepper: "test-pepper", iterations: 1 },
+    emailPassword: { enabled: true, pepper: "test-pepper" },
     appsScript: { enabled: true, isSignupEnabled: true },
     hooks: { afterSignIn },
     user: { data },

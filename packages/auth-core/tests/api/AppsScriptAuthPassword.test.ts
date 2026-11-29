@@ -37,14 +37,14 @@ function createDelivery(): PasswordResetDelivery {
 }
 
 async function createAccount(utilities: NodeUtilities): Promise<Account> {
-  const password = new Password("old-password", utilities, "pepper", 300);
+  const password = new Password("old-password", utilities, "pepper");
 
   return new Account({
     id: "account-1",
     userId: "user-1",
     identity: new EmailPasswordIdentity({
       accountId: "user@example.com",
-      password: await password.hash("account-1"),
+      password: await password.hash(),
     }),
   });
 }
@@ -66,7 +66,6 @@ function createPassword({
     emailPassword: new EmailPasswordAuthConfig({
       enabled: true,
       pepper: "pepper",
-      iterations: 300,
       passwordReset: {
         delivery,
         expiresIn,
@@ -282,17 +281,13 @@ describe("AppsScriptAuthPassword", () => {
       throw new Error("Expected EmailPasswordIdentity");
     }
 
-    const newPassword = new Password("new-password", utilities, "pepper", 300);
+    const newPassword = new Password("new-password", utilities, "pepper");
 
-    const oldPassword = new Password("old-password", utilities, "pepper", 300);
+    const oldPassword = new Password("old-password", utilities, "pepper");
 
-    expect(
-      await updated.account.identity.verify(newPassword, updated.account.id),
-    ).toBe(true);
+    expect(await updated.account.identity.verify(newPassword)).toBe(true);
 
-    expect(
-      await updated.account.identity.verify(oldPassword, updated.account.id),
-    ).toBe(false);
+    expect(await updated.account.identity.verify(oldPassword)).toBe(false);
   });
 
   it("使用済みreset tokenを拒否する", async () => {

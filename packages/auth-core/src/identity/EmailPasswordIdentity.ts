@@ -19,8 +19,8 @@ export class EmailPasswordIdentity implements ProviderIdentity {
     this.password = password;
   }
 
-  async verify(password: Password, salt: string): Promise<boolean> {
-    return this.password.verify(password, salt);
+  async verify(password: Password): Promise<boolean> {
+    return this.password.verify(password);
   }
 
   changePassword(newPassword: HashedPassword): EmailPasswordIdentity {

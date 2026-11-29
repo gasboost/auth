@@ -34,7 +34,6 @@ function createConfig(): EmailPasswordAuthConfig {
   return new EmailPasswordAuthConfig({
     enabled: true,
     pepper: "pepper",
-    iterations: 300,
   });
 }
 
@@ -92,14 +91,9 @@ describe("EmailPasswordRegistration", () => {
     const account = user.accounts[0];
     const identity = account.identity as EmailPasswordIdentity;
 
-    const password = new Password(
-      "password",
-      utilities,
-      config.pepper,
-      config.iterations,
-    );
+    const password = new Password("password", utilities, config.pepper);
 
-    await expect(identity.verify(password, account.id)).resolves.toBe(true);
+    await expect(identity.verify(password)).resolves.toBe(true);
   });
 
   it("同じemailPassword identityが既に存在する場合は拒否する", async () => {

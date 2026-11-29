@@ -1,190 +1,62 @@
 import { NodeUtilities } from "@gasboost/fake-node";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { HashedPassword, Password } from "../../src/domain/Password";
 
-describe("Password", () => {
-  it("同じpassword・salt・pepper・iterationsなら同じhashになる", async () => {
-    const utilities = new NodeUtilities();
+// Generated independently with Node's crypto.argon2Sync using a fixed salt,
+// the UTF-8 password below, and "pepper" as the Argon2 secret.
+const phc =
+  "$argon2id$v=19$m=19456,t=2,p=1$MDEyMzQ1Njc4OWFiY2RlZg$QWwalimCvEOv+3JjOF4100dORPmTWEvQH+ZaiXRO9D4";
 
-    const first = await new Password("password", utilities, "pepper", 3).hash(
-      "salt",
-    );
+describe("Argon2id passwords", () => {
+  it("同じパスワードでもハッシュごとに異なるsaltを使う", async () => {
+    const password = new Password("password", new NodeUtilities(), "pepper");
+    const first = await password.hash();
+    const second = await password.hash();
 
-    const second = await new Password("password", utilities, "pepper", 3).hash(
-      "salt",
-    );
-
-    expect(first.value).toBe(second.value);
+    for (const hash of [first, second]) {
+      expect(hash.value).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
+      await expect(hash.verify(password)).resolves.toBe(true);
+    }
+    expect(first.value.split("$")[4]).not.toBe(second.value.split("$")[4]);
   });
 
-  it("saltが異なる場合は異なるhashになる", async () => {
+  it("別実装で生成したPHCを復元して照合する", async () => {
     const utilities = new NodeUtilities();
-
-    const first = await new Password("password", utilities, "pepper", 3).hash(
-      "salt-1",
-    );
-
-    const second = await new Password("password", utilities, "pepper", 3).hash(
-      "salt-2",
-    );
-
-    expect(first.value).not.toBe(second.value);
-  });
-
-  it("pepperが異なる場合は異なるhashになる", async () => {
-    const utilities = new NodeUtilities();
-
-    const first = await new Password("password", utilities, "pepper-1", 3).hash(
-      "salt",
-    );
-
-    const second = await new Password(
-      "password",
-      utilities,
-      "pepper-2",
-      3,
-    ).hash("salt");
-
-    expect(first.value).not.toBe(second.value);
-  });
-
-  it("iterationsが異なる場合は異なるhashになる", async () => {
-    const utilities = new NodeUtilities();
-
-    const first = await new Password("password", utilities, "pepper", 2).hash(
-      "salt",
-    );
-
-    const second = await new Password("password", utilities, "pepper", 3).hash(
-      "salt",
-    );
-
-    expect(first.value).not.toBe(second.value);
-  });
-
-  it("HashedPasswordはhash値だけを保持する", async () => {
-    const utilities = new NodeUtilities();
-
-    const hashed = await new Password("password", utilities, "pepper", 3).hash(
-      "account-id",
-    );
-
-    expect(hashed.value).toBeTruthy();
-    expect(Object.keys(hashed)).toEqual(["value"]);
-  });
-
-  it("hashにはsaltを明示的に指定する", async () => {
-    const utilities = new NodeUtilities();
-
-    const password = new Password("password", utilities, "pepper", 3);
-
-    const first = await password.hash("account-1");
-    const second = await password.hash("account-2");
-
-    expect(first.value).not.toBe(second.value);
-  });
-
-  it("正しいpasswordならverifyに成功する", async () => {
-    const utilities = new NodeUtilities();
-
-    const hashed = await new Password("password", utilities, "pepper", 3).hash(
-      "account-id",
-    );
-
-    const result = await hashed.verify(
-      new Password("password", utilities, "pepper", 3),
-      "account-id",
-    );
-
-    expect(result).toBe(true);
-  });
-
-  it("異なるpasswordならverifyに失敗する", async () => {
-    const utilities = new NodeUtilities();
-
-    const hashed = await new Password(
-      "correct-password",
-      utilities,
-      "pepper",
-      3,
-    ).hash("account-id");
-
-    const result = await hashed.verify(
-      new Password("wrong-password", utilities, "pepper", 3),
-      "account-id",
-    );
-
-    expect(result).toBe(false);
-  });
-
-  it("異なるpepperならverifyに失敗する", async () => {
-    const utilities = new NodeUtilities();
-
-    const hashed = await new Password(
-      "password",
-      utilities,
-      "correct-pepper",
-      3,
-    ).hash("account-id");
-
-    const result = await hashed.verify(
-      new Password("password", utilities, "wrong-pepper", 3),
-      "account-id",
-    );
-
-    expect(result).toBe(false);
-  });
-
-  it("異なるsaltならverifyに失敗する", async () => {
-    const utilities = new NodeUtilities();
-
-    const hashed = await new Password("password", utilities, "pepper", 3).hash(
-      "account-1",
-    );
-
-    const result = await hashed.verify(
-      new Password("password", utilities, "pepper", 3),
-      "account-2",
-    );
-
-    expect(result).toBe(false);
-  });
-
-  it("異なるiterationsならverifyに失敗する", async () => {
-    const utilities = new NodeUtilities();
-
-    const hashed = await new Password("password", utilities, "pepper", 3).hash(
-      "account-id",
-    );
-
-    const result = await hashed.verify(
-      new Password("password", utilities, "pepper", 4),
-      "account-id",
-    );
-
-    expect(result).toBe(false);
-  });
-
-  it("HashedPasswordは保存済みhash値だけから復元して検証できる", async () => {
-    const utilities = new NodeUtilities();
-
-    const original = await new Password(
-      "password",
-      utilities,
-      "pepper",
-      3,
-    ).hash("account-id");
-
-    const restored = new HashedPassword({
-      value: original.value,
-    });
+    const stored = new HashedPassword({ value: phc });
 
     await expect(
-      restored.verify(
-        new Password("password", utilities, "pepper", 3),
-        "account-id",
-      ),
+      stored.verify(new Password("パス\0word", utilities, "pepper")),
     ).resolves.toBe(true);
+    await expect(
+      stored.verify(new Password("パス\0wrong", utilities, "pepper")),
+    ).resolves.toBe(false);
+    await expect(
+      stored.verify(new Password("パス\0word", utilities, "wrong-pepper")),
+    ).resolves.toBe(false);
+  });
+
+  it.each([
+    "0".repeat(64),
+    phc.replace("argon2id", "argon2i"),
+    phc.replace("v=19", "v=16"),
+    phc.replace("19456", "19455"),
+    phc.replace("19456", "65537"),
+    phc.replace("19456", "9".repeat(200)),
+    phc.replace("t=2", "t=1"),
+    phc.replace("t=2", "t=4"),
+    phc.replace("p=1", "p=2"),
+    phc.slice(0, -1) + "5",
+    phc + "\n",
+    phc + "=",
+  ])("不正なPHCをWASM呼び出し前に拒否する (%s)", async (value) => {
+    const utilities = new NodeUtilities();
+    const encode = vi.spyOn(utilities, "newBlob");
+    await expect(
+      new HashedPassword({ value }).verify(
+        new Password("password", utilities, "pepper"),
+      ),
+    ).resolves.toBe(false);
+    expect(encode).not.toHaveBeenCalled();
   });
 });

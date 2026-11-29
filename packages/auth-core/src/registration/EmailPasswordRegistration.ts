@@ -2,7 +2,6 @@ import { AuthError, AUTH_ERROR_CODES } from "../errors";
 import type { EmailPasswordAuthConfig } from "../authentication/EmailPasswordAuthentication";
 import { authPattern } from "../AuthPattern";
 import { Account } from "../domain/Account";
-import { Password } from "../domain/Password";
 import { User } from "../domain/User";
 import { EmailPasswordIdentity } from "../identity/EmailPasswordIdentity";
 import type { AppsScriptAuthRepository } from "../storage/AppsScriptAuthRepository";
@@ -37,14 +36,9 @@ export class EmailPasswordRegistration implements Registration<EmailPasswordRegi
     const userId = this.utilities.getUuid();
     const accountId = this.utilities.getUuid();
 
-    const password = new Password(
-      input.password,
-      this.utilities,
-      this.config.pepper,
-      this.config.iterations,
-    );
+    const password = this.config.createPassword(input.password, this.utilities);
 
-    const hashedPassword = await password.hash(accountId);
+    const hashedPassword = await password.hash();
 
     const identity = new EmailPasswordIdentity({
       accountId: input.email,

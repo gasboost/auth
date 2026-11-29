@@ -68,7 +68,6 @@ export function publicApiFixture(withHooks = true, withData = true) {
       enabled: true,
       isSignupEnabled: true,
       pepper: "pepper",
-      iterations: 1,
     },
     appsScript: { enabled: true, isSignupEnabled: true },
     ...(withData

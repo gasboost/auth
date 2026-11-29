@@ -8,15 +8,15 @@ describe("EmailPasswordIdentity", () => {
   it("Account.idをsaltとしてpasswordを検証できる", async () => {
     const utilities = new NodeUtilities();
 
-    const password = new Password("password", utilities, "pepper", 3);
+    const password = new Password("password", utilities, "pepper");
 
-    const hashed = await password.hash("account-id");
+    const hashed = await password.hash();
 
     const identity = new EmailPasswordIdentity({
       accountId: "user@example.com",
       password: hashed,
     });
 
-    await expect(identity.verify(password, "account-id")).resolves.toBe(true);
+    await expect(identity.verify(password)).resolves.toBe(true);
   });
 });
