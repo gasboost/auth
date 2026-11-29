@@ -69,15 +69,14 @@ describe("AppsScriptAuthSignIn", () => {
   it("emailPasswordが有効な場合はemailでsign inできる", async () => {
     const utilities = new NodeUtilities();
     const pepper = "pepper";
-    const iterations = 3;
+
     const accountId = "account-1";
 
     const hashedPassword = await new Password(
       "password",
       utilities,
       pepper,
-      iterations,
-    ).hash(accountId);
+    ).hash();
 
     const account = new Account({
       id: accountId,
@@ -107,7 +106,6 @@ describe("AppsScriptAuthSignIn", () => {
       emailPassword: new EmailPasswordAuthConfig({
         enabled: true,
         pepper,
-        iterations,
         isSignupEnabled: true,
       }),
       appsScript: new AppsScriptAuthenticationConfig({

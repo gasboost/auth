@@ -3,7 +3,6 @@ import type { AppsScriptAuthenticationConfig } from "../authentication/AppsScrip
 import type { EmailPasswordAuthConfig } from "../authentication/EmailPasswordAuthentication";
 import { authPattern } from "../AuthPattern";
 import { Account } from "../domain/Account";
-import { Password } from "../domain/Password";
 import { AppsScriptIdentity } from "../identity/AppsScriptIdentity";
 import { EmailPasswordIdentity } from "../identity/EmailPasswordIdentity";
 import type { AppsScriptAuthRepository } from "../storage/AppsScriptAuthRepository";
@@ -53,12 +52,9 @@ export class AppsScriptAuthAccount {
       input.provider === authPattern.emailPassword
         ? new EmailPasswordIdentity({
             accountId: input.email,
-            password: await new Password(
-              input.password,
-              utilities,
-              emailPassword!.pepper,
-              emailPassword!.iterations,
-            ).hash(id),
+            password: await emailPassword!
+              .createPassword(input.password, utilities)
+              .hash(),
           })
         : new AppsScriptIdentity({ googleAccountAddress: input.email });
     return new AccountDTO(

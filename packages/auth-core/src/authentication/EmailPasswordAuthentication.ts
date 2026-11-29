@@ -1,30 +1,30 @@
 import { AuthError, AUTH_ERROR_CODES } from "../errors";
 import type { PasswordResetDelivery } from "../api/AppsScriptAuthPassword";
 import { authPattern } from "../AuthPattern";
+import {
+  type Argon2Parameters,
+  resolveArgon2Parameters,
+} from "../crypto/Argon2Parameters";
 import { Password } from "../domain/Password";
 import type { User } from "../domain/User";
 import { EmailPasswordIdentity } from "../identity/EmailPasswordIdentity";
 import type { AppsScriptAuthRepository } from "../storage/AppsScriptAuthRepository";
 import type { Authentication } from "./Authentication";
 
-export type EmailPasswordAuthOptions = {
+export type EmailPasswordAuthOptions = Partial<Argon2Parameters> & {
   enabled?: boolean;
   isSignupEnabled?: boolean;
   pepper: string;
-  iterations?: number;
   passwordReset?: {
     delivery: PasswordResetDelivery;
     expiresIn?: number;
   };
 };
 export class EmailPasswordAuthConfig {
-  public static readonly DEFAULT_ITERATIONS = 300;
-  public static readonly MAX_ITERATIONS = 1000;
-
   public readonly enabled: boolean;
   public readonly isSignupEnabled: boolean;
   public readonly pepper: string;
-  public readonly iterations: number;
+  public readonly argon2: Readonly<Argon2Parameters>;
   public readonly passwordReset?: {
     delivery: PasswordResetDelivery;
     expiresIn?: number;
@@ -34,8 +34,8 @@ export class EmailPasswordAuthConfig {
     enabled = false,
     isSignupEnabled = true,
     pepper,
-    iterations = EmailPasswordAuthConfig.DEFAULT_ITERATIONS,
     passwordReset,
+    ...argon2
   }: EmailPasswordAuthOptions) {
     if (enabled && !pepper.trim()) {
       throw new Error(
@@ -43,12 +43,10 @@ export class EmailPasswordAuthConfig {
       );
     }
 
-    this.ensureIterationsWithinLimit(iterations);
-
     this.enabled = enabled;
     this.isSignupEnabled = isSignupEnabled;
     this.pepper = pepper;
-    this.iterations = iterations;
+    this.argon2 = resolveArgon2Parameters(argon2);
     this.passwordReset = passwordReset;
   }
 
@@ -66,16 +64,11 @@ export class EmailPasswordAuthConfig {
     }
   }
 
-  public ensureIterationsWithinLimit(iterations: number): void {
-    if (!Number.isInteger(iterations) || iterations < 1) {
-      throw new Error("Password hash iterations must be a positive integer");
-    }
-
-    if (iterations > EmailPasswordAuthConfig.MAX_ITERATIONS) {
-      throw new Error(
-        `Password hash iterations must not exceed ${EmailPasswordAuthConfig.MAX_ITERATIONS}`,
-      );
-    }
+  public createPassword(
+    value: string,
+    utilities: GoogleAppsScript.Utilities.Utilities,
+  ): Password {
+    return new Password(value, utilities, this.pepper, this.argon2);
   }
 
   public ensurePasswordResetEnabled(): void {
@@ -114,14 +107,12 @@ export class EmailPasswordAuthentication implements Authentication<EmailPassword
       throw new Error("Invalid identity");
     }
 
-    const password = new Password(
+    const password = this.config.createPassword(
       credential.password,
       this.utilities,
-      this.config.pepper,
-      this.config.iterations,
     );
 
-    if (!(await account.identity.verify(password, account.id))) {
+    if (!(await account.identity.verify(password))) {
       throw new AuthError({
         code: AUTH_ERROR_CODES.INVALID_CREDENTIALS,
         message: "Invalid credentials",

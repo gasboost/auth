@@ -37,15 +37,15 @@ function createRepository({
 
 function createConfig({
   pepper = "pepper",
-  iterations = 3,
+  timeCost = 2,
 }: {
   pepper?: string;
-  iterations?: number;
+  timeCost?: number;
 } = {}) {
   return new EmailPasswordAuthConfig({
     enabled: true,
     pepper,
-    iterations,
+    timeCost,
   });
 }
 
@@ -58,8 +58,7 @@ describe("EmailPasswordAuthentication", () => {
       "password",
       utilities,
       config.pepper,
-      config.iterations,
-    ).hash("account-1");
+    ).hash();
 
     const account = new Account({
       id: "account-1",
@@ -161,8 +160,7 @@ describe("EmailPasswordAuthentication", () => {
       "correct-password",
       utilities,
       config.pepper,
-      config.iterations,
-    ).hash("account-1");
+    ).hash();
 
     const account = new Account({
       id: "account-1",
@@ -203,8 +201,7 @@ describe("EmailPasswordAuthentication", () => {
       "password",
       utilities,
       "correct-pepper",
-      3,
-    ).hash("account-1");
+    ).hash();
 
     const account = new Account({
       id: "account-1",
@@ -248,8 +245,7 @@ describe("EmailPasswordAuthentication", () => {
       "password",
       utilities,
       config.pepper,
-      config.iterations,
-    ).hash("account-1");
+    ).hash();
 
     const account = new Account({
       id: "account-1",
@@ -289,8 +285,7 @@ describe("EmailPasswordAuthentication", () => {
       "password",
       utilities,
       config.pepper,
-      config.iterations,
-    ).hash("account-1");
+    ).hash();
 
     const account = new Account({
       id: "account-1",
@@ -326,16 +321,12 @@ describe("EmailPasswordAuthentication", () => {
     ).resolves.toBe(user);
   });
 
-  it("providerAccountIdをsaltにしたhashでは認証できない", async () => {
+  it("設定を変えても保存済みPHCのコストで認証できる", async () => {
     const utilities = new NodeUtilities();
-    const config = createConfig();
 
-    const hashedPassword = await new Password(
-      "password",
-      utilities,
-      config.pepper,
-      config.iterations,
-    ).hash("user@example.com");
+    const hashedPassword = await new Password("password", utilities, "pepper", {
+      timeCost: 3,
+    }).hash();
 
     const account = new Account({
       id: "account-1",
@@ -346,57 +337,14 @@ describe("EmailPasswordAuthentication", () => {
       }),
     });
 
-    const repository = createRepository({
-      account,
-    });
-
-    const authentication = new EmailPasswordAuthentication(
-      repository,
-      utilities,
-      config,
-    );
-
-    await expect(
-      authentication.verify({
-        email: "user@example.com",
-        password: "password",
-      }),
-    ).rejects.toMatchObject({
-      code: "INVALID_CREDENTIALS",
-      message: "Invalid credentials",
-    });
-
-    expect(repository.user.find).not.toHaveBeenCalled();
-  });
-
-  it("configのiterationsと異なる回数で生成されたhashは認証できない", async () => {
-    const utilities = new NodeUtilities();
-
-    const hashedPassword = await new Password(
-      "password",
-      utilities,
-      "pepper",
-      2,
-    ).hash("account-1");
-
-    const account = new Account({
-      id: "account-1",
-      userId: "user-1",
-      identity: new EmailPasswordIdentity({
-        accountId: "user@example.com",
-        password: hashedPassword,
-      }),
-    });
-
-    const repository = createRepository({
-      account,
-    });
+    const user = new User({ id: "user-1", name: "Taro", accounts: [account] });
+    const repository = createRepository({ account, user });
 
     const authentication = new EmailPasswordAuthentication(
       repository,
       utilities,
       createConfig({
-        iterations: 3,
+        timeCost: 2,
       }),
     );
 
@@ -405,11 +353,6 @@ describe("EmailPasswordAuthentication", () => {
         email: "user@example.com",
         password: "password",
       }),
-    ).rejects.toMatchObject({
-      code: "INVALID_CREDENTIALS",
-      message: "Invalid credentials",
-    });
-
-    expect(repository.user.find).not.toHaveBeenCalled();
+    ).resolves.toBe(user);
   });
 });

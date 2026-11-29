@@ -69,7 +69,7 @@ const packages = [
     ],
     peers: {
       "@gasboost/app": "^5.5.0",
-      "@gasboost/auth": "^0.12.0",
+      "@gasboost/auth": "^0.12.0 || ^0.13.0",
     },
   },
   {
@@ -78,7 +78,7 @@ const packages = [
     exports: ["SheetOrmAuthRepository", "SheetOrmAuthorizationRepository"],
     peers: {
       "@gasboost/auth":
-        "^0.5.0 || ^0.6.0 || ^0.7.0 || ^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0",
+        "^0.5.0 || ^0.6.0 || ^0.7.0 || ^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0",
       "@gasboost/sheetorm": "^3.1.0 || ^4.0.0",
     },
   },
@@ -576,6 +576,40 @@ main().catch((error) => { process.stderr.write(String(error)); process.exitCode 
   run("node", [join(consumerDirectory, "rpc-errors.cjs")]);
   run("node", [join(consumerDirectory, "errors.cjs")]);
   run("node", [join(consumerDirectory, "require.cjs")]);
+
+  // The npm tarball must carry the WASM and work across separate executions.
+  const passwordSmoke = join(consumerDirectory, "password.cjs");
+  writeFileSync(
+    passwordSmoke,
+    `const assert = require("node:assert/strict");
+const { createHash, randomUUID } = require("node:crypto");
+const { HashedPassword, Password } = require("@gasboost/auth");
+const utilities = {
+  getUuid: randomUUID,
+  base64Decode: value => Buffer.from(value, "base64"),
+  DigestAlgorithm: { SHA_256: "sha256" },
+  computeDigest: (algorithm, value) => createHash(algorithm).update(value).digest(),
+  newBlob: value => ({ getBytes: () => Buffer.from(value, "utf8") }),
+};
+async function main() {
+  const password = new Password("パスワード", utilities, "test-pepper", {
+    memoryCost: 65536, timeCost: 3,
+  });
+  const encoded = process.argv[2];
+  if (encoded === undefined) {
+    process.stdout.write((await password.hash()).value);
+    return;
+  }
+  const stored = new HashedPassword({ value: encoded });
+  assert.match(encoded, /^\\$argon2id\\$v=19\\$m=65536,t=3,p=1\\$/);
+  assert.equal(await stored.verify(new Password("パスワード", utilities, "test-pepper")), true);
+  assert.equal(await stored.verify(new Password("wrong", utilities, "test-pepper")), false);
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });
+`,
+  );
+  const encoded = run("node", [passwordSmoke], { capture: true });
+  run("node", [passwordSmoke, encoded]);
 
   writeFileSync(
     join(consumerDirectory, "root-consumer.ts"),

@@ -33,7 +33,6 @@ function setup(enabled = true) {
       enabled,
       isSignupEnabled: false,
       pepper: "pepper",
-      iterations: 1,
     }),
     appsScript: new AppsScriptAuthenticationConfig({
       enabled,
@@ -71,8 +70,7 @@ describe("account.add", () => {
         expect(stored.identity.password.value).not.toBe("secret");
         expect(
           await stored.identity.password.verify(
-            new Password("secret", utilities, "pepper", 1),
-            account.id,
+            new Password("secret", utilities, "pepper"),
           ),
         ).toBe(true);
       }

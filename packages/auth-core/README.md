@@ -604,21 +604,47 @@ appsScript: {
 
 ## Password
 
-Email / Password 認証では以下を利用します。
+### Argon2id の導入
 
-- per-password salt
-- application pepper
-- iterations
-- HMAC-SHA256 を利用した反復処理
+GAS の V8 ランタイムを使い、サーバー側のバンドルに `@gasboost/auth` を含めてください。バンドラーで `es2019` など GAS が解釈できる出力ターゲットを指定します。通常版（非 SIMD）の `argon2-browser@1.18.0` の WASM を JavaScript に埋め込んで配布するため、WASM ファイルの別配置や外部サービスの設定は不要です。WASM は 25,725 バイトで、Base64 部分は 34,300 バイトで、`@gasboost/auth@0.13.0` の npm tarball は約 55 KB です。ライセンスはパッケージ内の `LICENSE.argon2-browser`（MIT）と `LICENSE.argon2` を参照してください。
 
-現在の default iterations は `300` です。
-
-pepper は User / Account の保存先とは分離し、Script Properties などで管理することを推奨します。
+```bash
+pnpm add @gasboost/auth@^0.13.0
+```
 
 ```ts
 const pepper =
-  PropertiesService.getScriptProperties().getProperty("AUTH_PEPPER");
+  PropertiesService.getScriptProperties().getProperty("AUTH_PEPPER") ?? "";
+
+const auth = new AppsScriptAuth({
+  // repository、runtime、session など
+  emailPassword: {
+    enabled: true,
+    pepper,
+    memoryCost: 19456,
+    timeCost: 2,
+    parallelism: 1,
+  },
+});
 ```
+
+登録、アカウント追加、リセット時に 16 バイトの salt を生成し、Argon2id v19 のコスト、salt、32 バイトのハッシュを PHC 形式で保存します。GAS の `Utilities.getUuid()` は暗号学的に強い乱数を使う Java の `UUID.randomUUID()` と同等と文書化されており、呼び出しごとに生成する 2 つの UUID を SHA-256 で 16 バイトに縮約して salt にします。照合時には保存済みの PHC の形式とコストを検証し、その値を使います。新規生成の設定を変更しても、範囲内の既存 PHC を照合できます。[Google Apps Script の Utilities](https://developers.google.com/apps-script/reference/utilities/utilities#getuuid) · [Java の UUID.randomUUID()](<https://docs.oracle.com/en/java/javase/26/docs/api/java.base/java/util/UUID.html#randomUUID()>)
+
+`pepper` は Argon2 の secret 入力です。有効化時は必須で、ハッシュと別の場所で管理してください。pepper を変更すると、変更前の値で作成したハッシュは照合できなくなります。
+
+| 設定          |               既定値 | 許容範囲              |
+| ------------- | -------------------: | --------------------- |
+| `memoryCost`  | 19,456 KiB（19 MiB） | 19,456〜65,536 KiB    |
+| `timeCost`    |                    2 | 2〜3                  |
+| `parallelism` |                    1 | 1（シングルスレッド） |
+
+既定値の 19 MiB / t=2 / p=1 は OWASP の推奨下限を満たし、64 MiB / t=3 より GAS での 1 回あたりの負荷を抑えます。WASM の線形メモリには 1 処理あたり 80 MiB の上限があり、GAS のスクリプト全体のメモリ消費量や同時実行可能数は実行環境に依存します。[OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#argon2id)
+
+非公開の GAS V8 プロジェクトでは、19 MiB / t=2 と 64 MiB / t=3 の両方でハッシュを作成し、別の GAS 実行から Script Properties の PHC を再読込して、正しいパスワードの受理と誤ったパスワードの拒否を確認しました。計測例では生成にそれぞれ 251 ms と 1,165 ms かかり、WASM の線形メモリは約 24.1 MiB と 69.1 MiB でした。各条件で 3 件の照合リクエストを並行送信し、全件が完了しました。
+
+### 0.13 への更新
+
+旧 HMAC-SHA256 形式のデータは破棄し、対象の Email / Password アカウントを再作成してください。設定から `iterations` を削除します。低レベル API を直接利用する場合は、`Password` の第 4 引数にコスト設定オブジェクトを渡します。`Password.hash()`、`HashedPassword.verify(password)`、`EmailPasswordIdentity.verify(password)` から従来の salt 引数を外してください。
 
 ## Testing
 
