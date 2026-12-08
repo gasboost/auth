@@ -48,7 +48,7 @@ export class AppsScriptAuthSignUp<THookResult = undefined, TData = never> {
     utilities: GoogleAppsScript.Utilities.Utilities;
     session: GoogleAppsScript.Base.Session;
   }) {
-    this.email = async (input) => {
+    this.email = (input) => {
       if (!emailPassword) {
         throw new Error("Email and password authentication is disabled");
       }
@@ -71,7 +71,7 @@ export class AppsScriptAuthSignUp<THookResult = undefined, TData = never> {
       return emailSignUp.execute(input);
     };
 
-    this.appsScript = async (input) => {
+    this.appsScript = (input) => {
       if (!appsScript) {
         throw new Error("Apps Script authentication is disabled");
       }

@@ -36,7 +36,7 @@ function createDelivery(): PasswordResetDelivery {
   };
 }
 
-async function createAccount(utilities: NodeUtilities): Promise<Account> {
+function createAccount(utilities: NodeUtilities): Account {
   const password = new Password("old-password", utilities, "pepper");
 
   return new Account({
@@ -44,7 +44,7 @@ async function createAccount(utilities: NodeUtilities): Promise<Account> {
     userId: "user-1",
     identity: new EmailPasswordIdentity({
       accountId: "user@example.com",
-      password: await password.hash(),
+      password: password.hash(),
     }),
   });
 }
@@ -75,12 +75,12 @@ function createPassword({
 }
 
 describe("AppsScriptAuthPassword", () => {
-  it("forgotでAccountをEmailPassword identityから検索する", async () => {
+  it("forgotでAccountをEmailPassword identityから検索する", () => {
     const repository = createRepository();
     const utilities = new NodeUtilities();
     const delivery = createDelivery();
 
-    vi.mocked(repository.account.findByIdentity).mockResolvedValue(null);
+    vi.mocked(repository.account.findByIdentity).mockReturnValue(null);
 
     const password = createPassword({
       repository,
@@ -88,7 +88,7 @@ describe("AppsScriptAuthPassword", () => {
       delivery,
     });
 
-    await password.forgot({
+    password.forgot({
       email: "user@example.com",
     });
 
@@ -98,13 +98,13 @@ describe("AppsScriptAuthPassword", () => {
     );
   });
 
-  it("存在するemailではPasswordCredentialを保存してplain tokenをdeliveryへ渡す", async () => {
+  it("存在するemailではPasswordCredentialを保存してplain tokenをdeliveryへ渡す", () => {
     const repository = createRepository();
     const utilities = new NodeUtilities();
     const delivery = createDelivery();
-    const account = await createAccount(utilities);
+    const account = createAccount(utilities);
 
-    vi.mocked(repository.account.findByIdentity).mockResolvedValue(account);
+    vi.mocked(repository.account.findByIdentity).mockReturnValue(account);
 
     const password = createPassword({
       repository,
@@ -112,7 +112,7 @@ describe("AppsScriptAuthPassword", () => {
       delivery,
     });
 
-    await password.forgot({
+    password.forgot({
       email: "user@example.com",
     });
 
@@ -137,12 +137,12 @@ describe("AppsScriptAuthPassword", () => {
     expect(credential.reset?.verify(deliveryInput.token, utilities)).toBe(true);
   });
 
-  it("存在しないemailでも成功し何も保存・送信しない", async () => {
+  it("存在しないemailでも成功し何も保存・送信しない", () => {
     const repository = createRepository();
     const utilities = new NodeUtilities();
     const delivery = createDelivery();
 
-    vi.mocked(repository.account.findByIdentity).mockResolvedValue(null);
+    vi.mocked(repository.account.findByIdentity).mockReturnValue(null);
 
     const password = createPassword({
       repository,
@@ -150,27 +150,27 @@ describe("AppsScriptAuthPassword", () => {
       delivery,
     });
 
-    await expect(
+    expect(
       password.forgot({
         email: "missing@example.com",
       }),
-    ).resolves.toBeUndefined();
+    ).toBeUndefined();
 
     expect(repository.passwordCredential.save).not.toHaveBeenCalled();
     expect(delivery.send).not.toHaveBeenCalled();
   });
 
-  it("forgotでRepository保存に失敗した場合はdeliveryを実行しない", async () => {
+  it("forgotでRepository保存に失敗した場合はdeliveryを実行しない", () => {
     const repository = createRepository();
     const utilities = new NodeUtilities();
     const delivery = createDelivery();
-    const account = await createAccount(utilities);
+    const account = createAccount(utilities);
 
-    vi.mocked(repository.account.findByIdentity).mockResolvedValue(account);
+    vi.mocked(repository.account.findByIdentity).mockReturnValue(account);
 
-    vi.mocked(repository.passwordCredential.save).mockRejectedValue(
-      new Error("Repository failure"),
-    );
+    vi.mocked(repository.passwordCredential.save).mockImplementation(() => {
+      throw new Error("Repository failure");
+    });
 
     const password = createPassword({
       repository,
@@ -178,24 +178,26 @@ describe("AppsScriptAuthPassword", () => {
       delivery,
     });
 
-    await expect(
+    expect(() =>
       password.forgot({
         email: "user@example.com",
       }),
-    ).rejects.toThrow("Repository failure");
+    ).toThrow("Repository failure");
 
     expect(delivery.send).not.toHaveBeenCalled();
   });
 
-  it("forgotでdeliveryに失敗した場合はエラーを伝播する", async () => {
+  it("forgotでdeliveryに失敗した場合はエラーを伝播する", () => {
     const repository = createRepository();
     const utilities = new NodeUtilities();
     const delivery = createDelivery();
-    const account = await createAccount(utilities);
+    const account = createAccount(utilities);
 
-    vi.mocked(repository.account.findByIdentity).mockResolvedValue(account);
+    vi.mocked(repository.account.findByIdentity).mockReturnValue(account);
 
-    vi.mocked(delivery.send).mockRejectedValue(new Error("Delivery failure"));
+    vi.mocked(delivery.send).mockImplementation(() => {
+      throw new Error("Delivery failure");
+    });
 
     const password = createPassword({
       repository,
@@ -203,23 +205,23 @@ describe("AppsScriptAuthPassword", () => {
       delivery,
     });
 
-    await expect(
+    expect(() =>
       password.forgot({
         email: "user@example.com",
       }),
-    ).rejects.toThrow("Delivery failure");
+    ).toThrow("Delivery failure");
 
     expect(repository.passwordCredential.save).toHaveBeenCalledTimes(1);
   });
 
-  it("reset token hashからPasswordCredentialを検索する", async () => {
+  it("reset token hashからPasswordCredentialを検索する", () => {
     const repository = createRepository();
     const utilities = new NodeUtilities();
     const delivery = createDelivery();
 
     vi.mocked(
       repository.passwordCredential.findByResetTokenHash,
-    ).mockResolvedValue(null);
+    ).mockReturnValue(null);
 
     const password = createPassword({
       repository,
@@ -229,23 +231,23 @@ describe("AppsScriptAuthPassword", () => {
 
     const token = "reset-token";
 
-    await expect(
+    expect(() =>
       password.reset({
         token,
         newPassword: "new-password",
       }),
-    ).rejects.toThrow("Invalid password reset token");
+    ).toThrow("Invalid password reset token");
 
     expect(
       repository.passwordCredential.findByResetTokenHash,
     ).toHaveBeenCalledWith(new PasswordResetToken(token).hash(utilities));
   });
 
-  it("有効なreset tokenでpasswordを変更してAggregateを保存する", async () => {
+  it("有効なreset tokenでpasswordを変更してAggregateを保存する", () => {
     const repository = createRepository();
     const utilities = new NodeUtilities();
     const delivery = createDelivery();
-    const account = await createAccount(utilities);
+    const account = createAccount(utilities);
 
     const { credential, token } = PasswordCredential.generate({
       account,
@@ -255,7 +257,7 @@ describe("AppsScriptAuthPassword", () => {
 
     vi.mocked(
       repository.passwordCredential.findByResetTokenHash,
-    ).mockResolvedValue(credential);
+    ).mockReturnValue(credential);
 
     const password = createPassword({
       repository,
@@ -263,7 +265,7 @@ describe("AppsScriptAuthPassword", () => {
       delivery,
     });
 
-    await password.reset({
+    password.reset({
       token,
       newPassword: "new-password",
     });
@@ -285,16 +287,16 @@ describe("AppsScriptAuthPassword", () => {
 
     const oldPassword = new Password("old-password", utilities, "pepper");
 
-    expect(await updated.account.identity.verify(newPassword)).toBe(true);
+    expect(updated.account.identity.verify(newPassword)).toBe(true);
 
-    expect(await updated.account.identity.verify(oldPassword)).toBe(false);
+    expect(updated.account.identity.verify(oldPassword)).toBe(false);
   });
 
-  it("使用済みreset tokenを拒否する", async () => {
+  it("使用済みreset tokenを拒否する", () => {
     const repository = createRepository();
     const utilities = new NodeUtilities();
     const delivery = createDelivery();
-    const account = await createAccount(utilities);
+    const account = createAccount(utilities);
 
     const { credential, token } = PasswordCredential.generate({
       account,
@@ -309,7 +311,7 @@ describe("AppsScriptAuthPassword", () => {
 
     vi.mocked(
       repository.passwordCredential.findByResetTokenHash,
-    ).mockResolvedValue(usedCredential);
+    ).mockReturnValue(usedCredential);
 
     const password = createPassword({
       repository,
@@ -317,21 +319,21 @@ describe("AppsScriptAuthPassword", () => {
       delivery,
     });
 
-    await expect(
+    expect(() =>
       password.reset({
         token,
         newPassword: "new-password",
       }),
-    ).rejects.toThrow("Invalid password reset token");
+    ).toThrow("Invalid password reset token");
 
     expect(repository.passwordCredential.save).not.toHaveBeenCalled();
   });
 
-  it("期限切れreset tokenを拒否する", async () => {
+  it("期限切れreset tokenを拒否する", () => {
     const repository = createRepository();
     const utilities = new NodeUtilities();
     const delivery = createDelivery();
-    const account = await createAccount(utilities);
+    const account = createAccount(utilities);
 
     const { credential, token } = PasswordCredential.generate({
       account,
@@ -341,7 +343,7 @@ describe("AppsScriptAuthPassword", () => {
 
     vi.mocked(
       repository.passwordCredential.findByResetTokenHash,
-    ).mockResolvedValue(credential);
+    ).mockReturnValue(credential);
 
     const password = createPassword({
       repository,
@@ -349,12 +351,12 @@ describe("AppsScriptAuthPassword", () => {
       delivery,
     });
 
-    await expect(
+    expect(() =>
       password.reset({
         token,
         newPassword: "new-password",
       }),
-    ).rejects.toThrow("Invalid password reset token");
+    ).toThrow("Invalid password reset token");
 
     expect(repository.passwordCredential.save).not.toHaveBeenCalled();
   });

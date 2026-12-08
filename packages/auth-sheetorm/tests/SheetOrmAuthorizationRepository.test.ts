@@ -33,12 +33,12 @@ function createRepository() {
 }
 
 describe("SheetOrmAuthorizationRepository", () => {
-  it("role assignmentを保存・取得・削除できる", async () => {
+  it("role assignmentを保存・取得・削除できる", () => {
     const { db, repository } = createRepository();
 
-    await repository.role.assign("user-1", "manager");
-    await repository.role.assign("user-1", "member");
-    await repository.role.assign("user-2", "admin");
+    repository.role.assign("user-1", "manager");
+    repository.role.assign("user-1", "member");
+    repository.role.assign("user-2", "admin");
 
     expect(db.table("authorizationRole").find()).toEqual([
       {
@@ -57,24 +57,22 @@ describe("SheetOrmAuthorizationRepository", () => {
         role: "admin",
       },
     ]);
-    await expect(repository.role.findByUserId("user-1")).resolves.toEqual([
+    expect(repository.role.findByUserId("user-1")).toEqual([
       "manager",
       "member",
     ]);
 
-    await repository.role.revoke("user-1", "manager");
+    repository.role.revoke("user-1", "manager");
 
-    await expect(repository.role.findByUserId("user-1")).resolves.toEqual([
-      "member",
-    ]);
+    expect(repository.role.findByUserId("user-1")).toEqual(["member"]);
   });
 
-  it("permission overrideを保存・取得・削除できる", async () => {
+  it("permission overrideを保存・取得・削除できる", () => {
     const { db, repository } = createRepository();
 
-    await repository.permission.set("user-1", "project:update", "deny");
-    await repository.permission.set("user-1", "project:delete", "allow");
-    await repository.permission.set("user-2", "project:read", "allow");
+    repository.permission.set("user-1", "project:update", "deny");
+    repository.permission.set("user-1", "project:delete", "allow");
+    repository.permission.set("user-2", "project:read", "allow");
 
     expect(db.table("authorizationPermission").find()).toEqual([
       {
@@ -96,28 +94,24 @@ describe("SheetOrmAuthorizationRepository", () => {
         effect: "allow",
       },
     ]);
-    await expect(repository.permission.findByUserId("user-1")).resolves.toEqual(
-      [
-        {
-          permission: "project:update",
-          effect: "deny",
-        },
-        {
-          permission: "project:delete",
-          effect: "allow",
-        },
-      ],
-    );
+    expect(repository.permission.findByUserId("user-1")).toEqual([
+      {
+        permission: "project:update",
+        effect: "deny",
+      },
+      {
+        permission: "project:delete",
+        effect: "allow",
+      },
+    ]);
 
-    await repository.permission.revoke("user-1", "project:update");
+    repository.permission.revoke("user-1", "project:update");
 
-    await expect(repository.permission.findByUserId("user-1")).resolves.toEqual(
-      [
-        {
-          permission: "project:delete",
-          effect: "allow",
-        },
-      ],
-    );
+    expect(repository.permission.findByUserId("user-1")).toEqual([
+      {
+        permission: "project:delete",
+        effect: "allow",
+      },
+    ]);
   });
 });

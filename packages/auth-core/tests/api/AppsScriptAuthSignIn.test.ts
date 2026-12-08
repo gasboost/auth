@@ -52,31 +52,27 @@ function createRepository({
 } = {}) {
   return {
     account: {
-      findByIdentity: vi.fn().mockResolvedValue(account),
+      findByIdentity: vi.fn().mockReturnValue(account),
     },
     user: {
-      find: vi.fn().mockResolvedValue(user),
+      find: vi.fn().mockReturnValue(user),
       create: vi.fn(),
     },
     passwordCredential: {
-      findByResetTokenHash: vi.fn().mockResolvedValue(null),
+      findByResetTokenHash: vi.fn().mockReturnValue(null),
       save: vi.fn(),
     },
   } satisfies AppsScriptAuthRepository;
 }
 
 describe("AppsScriptAuthSignIn", () => {
-  it("emailPasswordが有効な場合はemailでsign inできる", async () => {
+  it("emailPasswordが有効な場合はemailでsign inできる", () => {
     const utilities = new NodeUtilities();
     const pepper = "pepper";
 
     const accountId = "account-1";
 
-    const hashedPassword = await new Password(
-      "password",
-      utilities,
-      pepper,
-    ).hash();
+    const hashedPassword = new Password("password", utilities, pepper).hash();
 
     const account = new Account({
       id: accountId,
@@ -116,7 +112,7 @@ describe("AppsScriptAuthSignIn", () => {
       expiresIn: 1000,
     });
 
-    const result = await signIn.email({
+    const result = signIn.email({
       email: "user@example.com",
       password: "password",
     });
@@ -127,7 +123,7 @@ describe("AppsScriptAuthSignIn", () => {
     expect(sessionStorage.save).toHaveBeenCalledWith(result.session);
   });
 
-  it("emailPasswordが無効な場合はemail sign inを拒否する", async () => {
+  it("emailPasswordが無効な場合はemail sign inを拒否する", () => {
     const signIn = new AppsScriptAuthSignIn({
       sessionStorage: createSessionStorage(),
       repository: createRepository(),
@@ -144,15 +140,15 @@ describe("AppsScriptAuthSignIn", () => {
       expiresIn: 1000,
     });
 
-    await expect(
+    expect(() =>
       signIn.email({
         email: "user@example.com",
         password: "password",
       }),
-    ).rejects.toThrow("Email and password authentication is disabled");
+    ).toThrow("Email and password authentication is disabled");
   });
 
-  it("appsScriptが有効な場合はActiveUserでsign inできる", async () => {
+  it("appsScriptが有効な場合はActiveUserでsign inできる", () => {
     const account = new Account({
       id: "account-1",
       userId: "user-1",
@@ -190,7 +186,7 @@ describe("AppsScriptAuthSignIn", () => {
       expiresIn: 1000,
     });
 
-    const result = await signIn.appsScript({});
+    const result = signIn.appsScript({});
 
     expect(result.user).toEqual({ id: user.id, name: user.name });
     expect(result.user).not.toHaveProperty("accounts");
@@ -198,7 +194,7 @@ describe("AppsScriptAuthSignIn", () => {
     expect(sessionStorage.save).toHaveBeenCalledWith(result.session);
   });
 
-  it("appsScriptが無効な場合はApps Script sign inを拒否する", async () => {
+  it("appsScriptが無効な場合はApps Script sign inを拒否する", () => {
     const signIn = new AppsScriptAuthSignIn({
       sessionStorage: createSessionStorage(),
       repository: createRepository(),
@@ -215,7 +211,7 @@ describe("AppsScriptAuthSignIn", () => {
       expiresIn: 1000,
     });
 
-    await expect(signIn.appsScript({})).rejects.toThrow(
+    expect(() => signIn.appsScript({})).toThrow(
       "Apps Script authentication is disabled",
     );
   });

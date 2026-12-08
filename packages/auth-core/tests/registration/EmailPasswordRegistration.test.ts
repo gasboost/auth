@@ -17,14 +17,14 @@ function createRepository({
 } = {}) {
   return {
     account: {
-      findByIdentity: vi.fn().mockResolvedValue(account),
+      findByIdentity: vi.fn().mockReturnValue(account),
     },
     user: {
       find: vi.fn(),
-      create: vi.fn(async (user: User) => user),
+      create: vi.fn((user: User) => user),
     },
     passwordCredential: {
-      findByResetTokenHash: vi.fn().mockResolvedValue(null),
+      findByResetTokenHash: vi.fn().mockReturnValue(null),
       save: vi.fn(),
     },
   } satisfies AppsScriptAuthRepository;
@@ -38,7 +38,7 @@ function createConfig(): EmailPasswordAuthConfig {
 }
 
 describe("EmailPasswordRegistration", () => {
-  it("emailとpasswordからUserとAccountを生成して保存する", async () => {
+  it("emailとpasswordからUserとAccountを生成して保存する", () => {
     const repository = createRepository();
     const utilities = new NodeUtilities();
 
@@ -48,7 +48,7 @@ describe("EmailPasswordRegistration", () => {
       createConfig(),
     );
 
-    const user = await registration.register({
+    const user = registration.register({
       name: "Taro",
       email: "user@example.com",
       password: "password",
@@ -71,7 +71,7 @@ describe("EmailPasswordRegistration", () => {
     expect(repository.user.create).toHaveBeenCalledWith(user);
   });
 
-  it("保存されたpasswordで認証できる", async () => {
+  it("保存されたpasswordで認証できる", () => {
     const repository = createRepository();
     const utilities = new NodeUtilities();
     const config = createConfig();
@@ -82,7 +82,7 @@ describe("EmailPasswordRegistration", () => {
       config,
     );
 
-    const user = await registration.register({
+    const user = registration.register({
       name: "Taro",
       email: "user@example.com",
       password: "password",
@@ -93,10 +93,10 @@ describe("EmailPasswordRegistration", () => {
 
     const password = new Password("password", utilities, config.pepper);
 
-    await expect(identity.verify(password)).resolves.toBe(true);
+    expect(identity.verify(password)).toBe(true);
   });
 
-  it("同じemailPassword identityが既に存在する場合は拒否する", async () => {
+  it("同じemailPassword identityが既に存在する場合は拒否する", () => {
     const existingAccount = new Account({
       id: "account-1",
       userId: "user-1",
@@ -116,13 +116,13 @@ describe("EmailPasswordRegistration", () => {
       createConfig(),
     );
 
-    await expect(
+    expect(() =>
       registration.register({
         name: "Taro",
         email: "user@example.com",
         password: "password",
       }),
-    ).rejects.toThrow("Registration failed");
+    ).toThrow("Registration failed");
 
     expect(repository.account.findByIdentity).toHaveBeenCalledWith(
       authPattern.emailPassword,
@@ -132,7 +132,7 @@ describe("EmailPasswordRegistration", () => {
     expect(repository.user.create).not.toHaveBeenCalled();
   });
 
-  it("identityの重複確認はemailPassword providerに限定する", async () => {
+  it("identityの重複確認はemailPassword providerに限定する", () => {
     const repository = createRepository();
 
     const registration = new EmailPasswordRegistration(
@@ -141,7 +141,7 @@ describe("EmailPasswordRegistration", () => {
       createConfig(),
     );
 
-    await registration.register({
+    registration.register({
       name: "Taro",
       email: "user@example.com",
       password: "password",

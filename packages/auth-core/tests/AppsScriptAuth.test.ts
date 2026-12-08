@@ -17,14 +17,14 @@ import type { AppsScriptAuthRepository } from "../src/storage/AppsScriptAuthRepo
 function createRepository() {
   return {
     account: {
-      findByIdentity: vi.fn().mockResolvedValue(null),
+      findByIdentity: vi.fn().mockReturnValue(null),
     },
     user: {
-      find: vi.fn().mockResolvedValue(null),
+      find: vi.fn().mockReturnValue(null),
       create: vi.fn(),
     },
     passwordCredential: {
-      findByResetTokenHash: vi.fn().mockResolvedValue(null),
+      findByResetTokenHash: vi.fn().mockReturnValue(null),
       save: vi.fn(),
     },
   } satisfies AppsScriptAuthRepository;
@@ -161,7 +161,7 @@ describe("AppsScriptAuth", () => {
     { name: "explicit", expiresIn: 90_000, expectedMs: 90_000 },
   ])(
     "$name Session TTLをミリ秒で扱い、cache TTLは秒に変換する",
-    async ({ expiresIn, expectedMs }) => {
+    ({ expiresIn, expectedMs }) => {
       vi.useFakeTimers();
       try {
         vi.setSystemTime(new Date("2026-11-06T00:00:00.000Z"));
@@ -179,7 +179,7 @@ describe("AppsScriptAuth", () => {
           appsScript: { enabled: true, isSignupEnabled: true },
         });
 
-        const signedUp = await auth.signUp.appsScript({ name: "Staff" });
+        const signedUp = auth.signUp.appsScript({ name: "Staff" });
         expect(
           signedUp.session.expiresAt.getTime() -
             signedUp.session.createdAt.getTime(),
@@ -189,18 +189,16 @@ describe("AppsScriptAuth", () => {
           expect.any(String),
           expectedMs / 1000,
         );
-        expect(await auth.session.get(signedUp.session.id)).toEqual(
-          signedUp.session,
-        );
+        expect(auth.session.get(signedUp.session.id)).toEqual(signedUp.session);
 
-        vi.mocked(repository.account.findByIdentity).mockResolvedValue(
+        vi.mocked(repository.account.findByIdentity).mockReturnValue(
           repository.user.create.mock.calls[0][0].accounts[0],
         );
-        vi.mocked(repository.user.find).mockResolvedValue(
+        vi.mocked(repository.user.find).mockReturnValue(
           repository.user.create.mock.calls[0][0],
         );
 
-        const signedIn = await auth.signIn.appsScript({});
+        const signedIn = auth.signIn.appsScript({});
         expect(
           signedIn.session.expiresAt.getTime() -
             signedIn.session.createdAt.getTime(),
@@ -210,9 +208,7 @@ describe("AppsScriptAuth", () => {
           expect.any(String),
           expectedMs / 1000,
         );
-        expect(await auth.session.get(signedIn.session.id)).toEqual(
-          signedIn.session,
-        );
+        expect(auth.session.get(signedIn.session.id)).toEqual(signedIn.session);
       } finally {
         vi.useRealTimers();
       }
@@ -301,7 +297,7 @@ describe("AppsScriptAuth", () => {
     });
   });
 
-  it("AppsScriptAuth経由でApps Scriptユーザーを登録できる", async () => {
+  it("AppsScriptAuth経由でApps Scriptユーザーを登録できる", () => {
     const repository = createRepository();
 
     const auth = new AppsScriptAuth({
@@ -316,7 +312,7 @@ describe("AppsScriptAuth", () => {
       },
     });
 
-    const user = await auth.registration.appsScript({
+    const user = auth.registration.appsScript({
       email: "user@example.com",
       name: "Staff",
     });
@@ -335,7 +331,7 @@ describe("AppsScriptAuth", () => {
     expect(user).toEqual({ id: user.id, name: user.name });
   });
 
-  it("AppsScriptAuth経由でEmailPasswordユーザーを登録できる", async () => {
+  it("AppsScriptAuth経由でEmailPasswordユーザーを登録できる", () => {
     const repository = createRepository();
 
     const auth = new AppsScriptAuth({
@@ -351,7 +347,7 @@ describe("AppsScriptAuth", () => {
       },
     });
 
-    const user = await auth.registration.email({
+    const user = auth.registration.email({
       name: "Taro",
       email: "taro@example.com",
       password: "temporaryPassword123",
@@ -368,26 +364,14 @@ describe("AppsScriptAuth", () => {
     expect(user).toEqual({ id: user.id, name: user.name });
   });
   it.each(["email", "appsScript"] as const)(
-    "awaits the shared hook once after %s signup is saved",
-    async (provider) => {
+    "runs the shared hook once after %s signup is saved",
+    (provider) => {
       const repository = createRepository();
-      let release!: () => void;
-      const pending = new Promise<void>((resolve) => {
-        release = resolve;
+      const afterSignIn = vi.fn(({ user, session }: AfterSignInContext) => {
+        expect(repository.user.create).toHaveBeenCalledWith(user);
+        expect(auth.session.get(session.id)).not.toBeNull();
+        return { customToken: "custom" };
       });
-      let started!: () => void;
-      const entered = new Promise<void>((resolve) => {
-        started = resolve;
-      });
-      const afterSignIn = vi.fn(
-        async ({ user, session }: AfterSignInContext) => {
-          expect(repository.user.create).toHaveBeenCalledWith(user);
-          expect(await auth.session.get(session.id)).not.toBeNull();
-          started();
-          await pending;
-          return { customToken: "custom" };
-        },
-      );
       const auth = new AppsScriptAuth({
         repository,
         runtime: createRuntime(),
@@ -400,19 +384,12 @@ describe("AppsScriptAuth", () => {
         appsScript: { enabled: true, isSignupEnabled: true },
         hooks: { afterSignIn },
       });
-      let settled = false;
       const result = auth.signUp[provider]({
         name: "Taro",
         email: "user@example.com",
         password: "password",
       });
-      void result.then(() => {
-        settled = true;
-      });
-      await entered;
-      expect(settled).toBe(false);
-      release();
-      expect((await result).hooks.customToken).toBe("custom");
+      expect(result.hooks.customToken).toBe("custom");
       expect(afterSignIn).toHaveBeenCalledOnce();
     },
   );

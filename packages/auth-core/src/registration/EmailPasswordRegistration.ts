@@ -20,8 +20,8 @@ export class EmailPasswordRegistration implements Registration<EmailPasswordRegi
     private readonly config: EmailPasswordAuthConfig,
   ) {}
 
-  async register(input: EmailPasswordRegistrationInput): Promise<User> {
-    const existingAccount = await this.repository.account.findByIdentity(
+  register(input: EmailPasswordRegistrationInput): User {
+    const existingAccount = this.repository.account.findByIdentity(
       authPattern.emailPassword,
       input.email,
     );
@@ -38,7 +38,7 @@ export class EmailPasswordRegistration implements Registration<EmailPasswordRegi
 
     const password = this.config.createPassword(input.password, this.utilities);
 
-    const hashedPassword = await password.hash();
+    const hashedPassword = password.hash();
 
     const identity = new EmailPasswordIdentity({
       accountId: input.email,
@@ -57,7 +57,7 @@ export class EmailPasswordRegistration implements Registration<EmailPasswordRegi
       accounts: [account],
     });
 
-    await this.repository.user.create(user);
+    this.repository.user.create(user);
 
     return user;
   }

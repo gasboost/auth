@@ -40,21 +40,21 @@ function createRepository({
 } = {}) {
   return {
     account: {
-      findByIdentity: vi.fn().mockResolvedValue(account),
+      findByIdentity: vi.fn().mockReturnValue(account),
     },
     user: {
-      find: vi.fn().mockResolvedValue(user),
+      find: vi.fn().mockReturnValue(user),
       create: vi.fn(),
     },
     passwordCredential: {
-      findByResetTokenHash: vi.fn().mockResolvedValue(null),
+      findByResetTokenHash: vi.fn().mockReturnValue(null),
       save: vi.fn(),
     },
   } satisfies AppsScriptAuthRepository;
 }
 
 describe("AppsScriptAuthentication", () => {
-  it("ActiveUserに対応するUserを返す", async () => {
+  it("ActiveUserに対応するUserを返す", () => {
     const account = new Account({
       id: "account-1",
       userId: "user-1",
@@ -79,7 +79,7 @@ describe("AppsScriptAuthentication", () => {
       createSession("user@example.com"),
     );
 
-    const result = await authentication.verify({});
+    const result = authentication.verify({});
 
     expect(result).toBe(user);
     expect(repository.account.findByIdentity).toHaveBeenCalledWith(
@@ -89,7 +89,7 @@ describe("AppsScriptAuthentication", () => {
     expect(repository.user.find).toHaveBeenCalledWith("user-1");
   });
 
-  it("Accountが存在しない場合は失敗する", async () => {
+  it("Accountが存在しない場合は失敗する", () => {
     const repository = createRepository();
 
     const authentication = new AppsScriptAuthentication(
@@ -97,10 +97,12 @@ describe("AppsScriptAuthentication", () => {
       createSession("user@example.com"),
     );
 
-    await expect(authentication.verify({})).rejects.toMatchObject({
-      code: "INVALID_CREDENTIALS",
-      message: "Invalid credentials",
-    });
+    expect(() => authentication.verify({})).toThrow(
+      expect.objectContaining({
+        code: "INVALID_CREDENTIALS",
+        message: "Invalid credentials",
+      }),
+    );
 
     expect(repository.account.findByIdentity).toHaveBeenCalledWith(
       authPattern.appsScript,
@@ -109,7 +111,7 @@ describe("AppsScriptAuthentication", () => {
     expect(repository.user.find).not.toHaveBeenCalled();
   });
 
-  it("AppsScriptIdentityではない場合は失敗する", async () => {
+  it("AppsScriptIdentityではない場合は失敗する", () => {
     const account = new Account({
       id: "account-1",
       userId: "user-1",
@@ -130,12 +132,12 @@ describe("AppsScriptAuthentication", () => {
       createSession("user@example.com"),
     );
 
-    await expect(authentication.verify({})).rejects.toThrow("Invalid identity");
+    expect(() => authentication.verify({})).toThrow("Invalid identity");
 
     expect(repository.user.find).not.toHaveBeenCalled();
   });
 
-  it("Userが存在しない場合は失敗する", async () => {
+  it("Userが存在しない場合は失敗する", () => {
     const account = new Account({
       id: "account-1",
       userId: "user-1",
@@ -154,12 +156,12 @@ describe("AppsScriptAuthentication", () => {
       createSession("user@example.com"),
     );
 
-    await expect(authentication.verify({})).rejects.toThrow("User not found");
+    expect(() => authentication.verify({})).toThrow("User not found");
 
     expect(repository.user.find).toHaveBeenCalledWith("user-1");
   });
 
-  it("ActiveUserのemailが取得できない場合は失敗する", async () => {
+  it("ActiveUserのemailが取得できない場合は失敗する", () => {
     const repository = createRepository();
 
     const authentication = new AppsScriptAuthentication(
@@ -167,10 +169,12 @@ describe("AppsScriptAuthentication", () => {
       createSession(""),
     );
 
-    await expect(authentication.verify({})).rejects.toMatchObject({
-      code: "INVALID_CREDENTIALS",
-      message: "Invalid credentials",
-    });
+    expect(() => authentication.verify({})).toThrow(
+      expect.objectContaining({
+        code: "INVALID_CREDENTIALS",
+        message: "Invalid credentials",
+      }),
+    );
 
     expect(repository.account.findByIdentity).not.toHaveBeenCalled();
   });

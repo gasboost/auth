@@ -19,7 +19,7 @@ const auth = new AppsScriptAuth({
     pepper: "pepper",
     passwordReset: {
       delivery: {
-        send: async () => {},
+        send: () => undefined,
       },
     },
   },

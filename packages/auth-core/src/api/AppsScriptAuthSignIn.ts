@@ -44,7 +44,7 @@ export class AppsScriptAuthSignIn<THookResult = undefined, TData = never> {
     afterSignIn?: AfterSignInHook<THookResult>;
     userData?: UserDataProvider<TData>;
   }) {
-    this.email = async (credential) => {
+    this.email = (credential) => {
       if (!emailPassword) {
         throw new Error("Email and password authentication is disabled");
       }
@@ -75,7 +75,7 @@ export class AppsScriptAuthSignIn<THookResult = undefined, TData = never> {
       return emailSignIn.execute(credential);
     };
 
-    this.appsScript = async (credential) => {
+    this.appsScript = (credential) => {
       if (!appsScript) {
         throw new Error("Apps Script authentication is disabled");
       }

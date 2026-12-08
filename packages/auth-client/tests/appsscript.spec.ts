@@ -35,36 +35,36 @@ function setup() {
   }
   const server = {
     signIn: {
-      email: vi.fn(async (_input: { email: string; password: string }) => ({
+      email: vi.fn((_input: { email: string; password: string }) => ({
         ...signIn(),
         hooks: { customToken: "custom" },
       })),
-      appsScript: vi.fn(async (_input: Record<string, never>) => ({
+      appsScript: vi.fn((_input: Record<string, never>) => ({
         ...signIn(),
         hooks: { customToken: "custom" },
       })),
     },
     signUp: {
       email: vi.fn(
-        async (_input: { name: string; email: string; password: string }) => ({
+        (_input: { name: string; email: string; password: string }) => ({
           ...signIn(),
           hooks: { customToken: "custom" },
         }),
       ),
-      appsScript: vi.fn(async (_input: { name: string }) => ({
+      appsScript: vi.fn((_input: { name: string }) => ({
         ...signIn(),
         hooks: { customToken: "custom" },
       })),
     },
     session: {
-      get: vi.fn(async (id: string) => sessions.get(id) ?? null),
-      getWithUser: vi.fn(async (id: string) => {
+      get: vi.fn((id: string) => sessions.get(id) ?? null),
+      getWithUser: vi.fn((id: string) => {
         const session = sessions.get(id);
         return session ? { ...session, user } : null;
       }),
     },
     signOut: {
-      execute: vi.fn(async (id: string) => {
+      execute: vi.fn((id: string) => {
         sessions.delete(id);
       }),
     },

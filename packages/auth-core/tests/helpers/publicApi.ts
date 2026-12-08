@@ -18,8 +18,8 @@ export function publicApiFixture(withHooks = true, withData = true) {
   const accounts: Account[] = [];
   const repository = {
     user: {
-      find: async (id: string) => users.get(id) ?? null,
-      create: async (user: User) => {
+      find: (id: string) => users.get(id) ?? null,
+      create: (user: User) => {
         Object.assign(user, { futureSecret: "private-user-field" });
         users.set(user.id, user);
         accounts.push(...user.accounts);
@@ -27,13 +27,13 @@ export function publicApiFixture(withHooks = true, withData = true) {
       },
     },
     account: {
-      findByIdentity: async (provider: string, id: string) =>
+      findByIdentity: (provider: string, id: string) =>
         accounts.find(
           (account) =>
             account.identity.providerName === provider &&
             account.identity.accountId === id,
         ) ?? null,
-      create: async (account: Account) => {
+      create: (account: Account) => {
         Object.assign(account, { futureSecret: "private-account-field" });
         accounts.push(account);
         users.get(account.userId)!.accounts.push(account);
@@ -41,8 +41,8 @@ export function publicApiFixture(withHooks = true, withData = true) {
       },
     },
     passwordCredential: {
-      findByResetTokenHash: async () => null,
-      save: async () => {},
+      findByResetTokenHash: () => null,
+      save: () => {},
     },
   } satisfies AppsScriptAuthRepository;
   const hookUsers: User[] = [];

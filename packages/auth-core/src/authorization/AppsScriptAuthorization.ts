@@ -28,17 +28,14 @@ export class AppsScriptAuthorization<
   TPolicy extends AuthorizationPolicy<PermissionStatement, string>,
 > {
   public readonly role: {
-    assign(userId: string, role: PolicyRole<TPolicy>): Promise<void>;
-    revoke(userId: string, role: PolicyRole<TPolicy>): Promise<void>;
+    assign(userId: string, role: PolicyRole<TPolicy>): undefined;
+    revoke(userId: string, role: PolicyRole<TPolicy>): undefined;
   };
 
   public readonly permission: {
-    allow(userId: string, permission: PolicyPermission<TPolicy>): Promise<void>;
-    deny(userId: string, permission: PolicyPermission<TPolicy>): Promise<void>;
-    revoke(
-      userId: string,
-      permission: PolicyPermission<TPolicy>,
-    ): Promise<void>;
+    allow(userId: string, permission: PolicyPermission<TPolicy>): undefined;
+    deny(userId: string, permission: PolicyPermission<TPolicy>): undefined;
+    revoke(userId: string, permission: PolicyPermission<TPolicy>): undefined;
   };
 
   private readonly policy: TPolicy;
@@ -69,13 +66,11 @@ export class AppsScriptAuthorization<
     };
   }
 
-  public async resolve(
+  public resolve(
     userId: string,
-  ): Promise<EffectivePermissions<PermissionOf<PolicyStatement<TPolicy>>>> {
-    const [roles, permissions] = await Promise.all([
-      this.repository.role.findByUserId(userId),
-      this.repository.permission.findByUserId(userId),
-    ]);
+  ): EffectivePermissions<PermissionOf<PolicyStatement<TPolicy>>> {
+    const roles = this.repository.role.findByUserId(userId);
+    const permissions = this.repository.permission.findByUserId(userId);
 
     return this.policy.resolve({
       roles,
@@ -83,10 +78,10 @@ export class AppsScriptAuthorization<
     }) as EffectivePermissions<PermissionOf<PolicyStatement<TPolicy>>>;
   }
 
-  public async can(
+  public can(
     userId: string,
     requirement: PermissionRequirement<PolicyStatement<TPolicy>>,
-  ): Promise<boolean> {
-    return this.policy.can(await this.resolve(userId), requirement);
+  ): boolean {
+    return this.policy.can(this.resolve(userId), requirement);
   }
 }

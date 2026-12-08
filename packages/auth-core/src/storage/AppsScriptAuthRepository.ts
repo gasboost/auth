@@ -6,20 +6,17 @@ import type { User } from "../domain/User";
 export interface AppsScriptAuthRepository {
   account: {
     /** Create an account for an existing user. Reject identity, ID and provider duplicates atomically. */
-    create?: (account: Account) => Promise<Account>;
-    findByIdentity(
-      provider: AuthPattern,
-      identifier: string,
-    ): Promise<Account | null>;
+    create?: (account: Account) => Account;
+    findByIdentity(provider: AuthPattern, identifier: string): Account | null;
   };
 
   user: {
-    find: (id: string) => Promise<User | null>;
-    create: (user: User) => Promise<User>;
+    find: (id: string) => User | null;
+    create: (user: User) => User;
   };
 
   passwordCredential: {
-    findByResetTokenHash(tokenHash: string): Promise<PasswordCredential | null>;
-    save(credential: PasswordCredential): Promise<void>;
+    findByResetTokenHash(tokenHash: string): PasswordCredential | null;
+    save(credential: PasswordCredential): undefined;
   };
 }

@@ -14,7 +14,7 @@ function createSessionStorage() {
 }
 
 describe("AppsScriptAuthSession", () => {
-  it("Sessionを取得できる", async () => {
+  it("Sessionを取得できる", () => {
     const sessionStorage = createSessionStorage();
 
     const session = new Session({
@@ -24,30 +24,30 @@ describe("AppsScriptAuthSession", () => {
       expiresAt: new Date("2099-01-01T00:00:00.000Z"),
     });
 
-    vi.mocked(sessionStorage.get).mockResolvedValue(session);
+    vi.mocked(sessionStorage.get).mockReturnValue(session);
 
     const api = new AppsScriptAuthSession({
       sessionStorage,
     });
 
-    await expect(api.get("session-1")).resolves.toEqual(session);
+    expect(api.get("session-1")).toEqual(session);
 
     expect(sessionStorage.get).toHaveBeenCalledWith("session-1");
   });
 
-  it("Sessionが存在しない場合はnullを返す", async () => {
+  it("Sessionが存在しない場合はnullを返す", () => {
     const sessionStorage = createSessionStorage();
 
-    vi.mocked(sessionStorage.get).mockResolvedValue(null);
+    vi.mocked(sessionStorage.get).mockReturnValue(null);
 
     const api = new AppsScriptAuthSession({
       sessionStorage,
     });
 
-    await expect(api.get("session-1")).resolves.toBeNull();
+    expect(api.get("session-1")).toBeNull();
   });
 
-  it("期限切れSessionは削除してnullを返す", async () => {
+  it("期限切れSessionは削除してnullを返す", () => {
     const sessionStorage = createSessionStorage();
 
     const session = new Session({
@@ -57,25 +57,25 @@ describe("AppsScriptAuthSession", () => {
       expiresAt: new Date("2020-01-02T00:00:00.000Z"),
     });
 
-    vi.mocked(sessionStorage.get).mockResolvedValue(session);
+    vi.mocked(sessionStorage.get).mockReturnValue(session);
 
     const api = new AppsScriptAuthSession({
       sessionStorage,
     });
 
-    await expect(api.get("session-1")).resolves.toBeNull();
+    expect(api.get("session-1")).toBeNull();
 
     expect(sessionStorage.delete).toHaveBeenCalledWith("session-1");
   });
 
-  it("cleanupはSessionStorageに委譲する", async () => {
+  it("cleanupはSessionStorageに委譲する", () => {
     const sessionStorage = createSessionStorage();
 
     const api = new AppsScriptAuthSession({
       sessionStorage,
     });
 
-    await api.cleanup();
+    api.cleanup();
 
     expect(sessionStorage.cleanupExpired).toHaveBeenCalledOnce();
   });

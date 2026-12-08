@@ -1,3 +1,4 @@
+import type { SynchronousResult } from "../SynchronousResult";
 import type { Session } from "../domain/Session";
 import type { User } from "../domain/User";
 
@@ -8,7 +9,7 @@ export type AfterSignInContext = {
 
 export type AfterSignInHook<TResult> = (
   context: AfterSignInContext,
-) => TResult | Promise<TResult>;
+) => SynchronousResult<TResult>;
 
 export type AuthHooks<TResult = undefined> = {
   readonly afterSignIn?: AfterSignInHook<TResult>;

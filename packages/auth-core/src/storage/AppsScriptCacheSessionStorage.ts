@@ -4,7 +4,7 @@ import type { AppsScriptSessionStorage } from "./AppsScriptSessionStorage";
 export class AppsScriptCacheSessionStorage implements AppsScriptSessionStorage {
   constructor(private readonly storage: GoogleAppsScript.Cache.Cache) {}
 
-  async save(session: Session): Promise<void> {
+  save(session: Session): undefined {
     const expirationInSeconds = Math.floor(
       (session.expiresAt.getTime() - Date.now()) / 1000,
     );
@@ -12,7 +12,7 @@ export class AppsScriptCacheSessionStorage implements AppsScriptSessionStorage {
     this.storage.put(session.id, JSON.stringify(session), expirationInSeconds);
   }
 
-  async get(id: SessionId): Promise<Session | null> {
+  get(id: SessionId): Session | null {
     const value = this.storage.get(id);
 
     if (!value) {
@@ -34,11 +34,11 @@ export class AppsScriptCacheSessionStorage implements AppsScriptSessionStorage {
     });
   }
 
-  async delete(id: SessionId): Promise<void> {
+  delete(id: SessionId): undefined {
     this.storage.remove(id);
   }
 
-  async cleanupExpired(): Promise<void> {
+  cleanupExpired(): undefined {
     // CacheService handles expiration automatically.
   }
 }

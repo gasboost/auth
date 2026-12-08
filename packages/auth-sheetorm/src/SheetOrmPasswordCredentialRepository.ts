@@ -40,9 +40,7 @@ export class SheetOrmPasswordCredentialRepository<
     this.passwordResetTable = db.definition(schema.passwordReset.modelName);
   }
 
-  public async findByResetTokenHash(
-    tokenHash: string,
-  ): Promise<PasswordCredential | null> {
+  public findByResetTokenHash(tokenHash: string): PasswordCredential | null {
     const resetFields = this.schema.passwordReset.fields;
     const accountFields = this.schema.account.fields;
 
@@ -100,7 +98,7 @@ export class SheetOrmPasswordCredentialRepository<
     });
   }
 
-  public async save(credential: PasswordCredential): Promise<void> {
+  public save(credential: PasswordCredential): undefined {
     if (!(credential.account.identity instanceof EmailPasswordIdentity)) {
       throw new Error("Invalid account identity");
     }

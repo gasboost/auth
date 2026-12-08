@@ -24,14 +24,14 @@ function setup<TData>(data: UserDataProvider<TData>) {
   const users = new Map<string, User>();
   const repository = {
     user: {
-      find: vi.fn(async (id: string) => users.get(id) ?? null),
-      create: vi.fn(async (user: User) => {
+      find: vi.fn((id: string) => users.get(id) ?? null),
+      create: vi.fn((user: User) => {
         users.set(user.id, user);
         return user;
       }),
     },
     account: {
-      findByIdentity: vi.fn(async (provider, identifier) => {
+      findByIdentity: vi.fn((provider, identifier) => {
         for (const user of users.values()) {
           const account = user.account(provider);
           if (account?.identity.accountId === identifier) return account;
@@ -40,8 +40,8 @@ function setup<TData>(data: UserDataProvider<TData>) {
       }),
     },
     passwordCredential: {
-      findByResetTokenHash: vi.fn(async () => null),
-      save: vi.fn(async () => {}),
+      findByResetTokenHash: vi.fn(() => null),
+      save: vi.fn(() => undefined),
     },
   } satisfies AppsScriptAuthRepository;
   const propertiesService = new InMemoryPropertiesService();
@@ -104,73 +104,67 @@ function setup<TData>(data: UserDataProvider<TData>) {
 
 const credentials = { email: "email@example.com", password: "secret" };
 describe("user.data across authentication and RPC restoration", () => {
-  it.each([false, true])(
-    "infers and resolves sync/async data (async: %s) on all four paths",
-    async (asyncData) => {
-      let permissions = ["staff:read"];
-      const data = vi.fn(({ user }: { user: User }) => {
-        const result = { permissions: [...permissions], employee: user.name };
-        return asyncData ? Promise.resolve(result) : result;
-      });
-      const {
-        server,
-        auth,
-        client,
-        storage,
-        users,
-        afterSignIn,
-        propertiesService,
-        externalAuth,
-      } = setup(data);
-      const results = [
-        await auth.signUp({ name: "Email", ...credentials }),
-        await auth.signIn(credentials),
-        await auth.signUpAppsScript({ name: "AppsScript" }),
-        await auth.signInAppsScript(),
-      ];
-      for (const result of results) {
-        expectTypeOf(result.user.data.permissions).toEqualTypeOf<string[]>();
-        expect(result.user.data.permissions).toEqual(["staff:read"]);
-        expect(result.hooks.customToken).toBe("firebase-token");
-        expect(users.get(result.user.id)).not.toHaveProperty("data");
-        expect(await server.session.get(result.token)).not.toHaveProperty(
-          "user",
-        );
-        expect(
-          await client.getSession({ sessionId: result.token }),
-        ).toMatchObject({ id: result.token, user: result.user });
-      }
-      expect(afterSignIn).toHaveBeenCalledTimes(4);
+  it("infers and resolves user data on all four paths", async () => {
+    let permissions = ["staff:read"];
+    const data = vi.fn(({ user }: { user: User }) => {
+      return { permissions: [...permissions], employee: user.name };
+    });
+    const {
+      server,
+      auth,
+      client,
+      storage,
+      users,
+      afterSignIn,
+      propertiesService,
+      externalAuth,
+    } = setup(data);
+    const results = [
+      await auth.signUp({ name: "Email", ...credentials }),
+      await auth.signIn(credentials),
+      await auth.signUpAppsScript({ name: "AppsScript" }),
+      await auth.signInAppsScript(),
+    ];
+    for (const result of results) {
+      expectTypeOf(result.user.data.permissions).toEqualTypeOf<string[]>();
+      expect(result.user.data.permissions).toEqual(["staff:read"]);
+      expect(result.hooks.customToken).toBe("firebase-token");
+      expect(users.get(result.user.id)).not.toHaveProperty("data");
+      expect(server.session.get(result.token)).not.toHaveProperty("user");
       expect(
-        JSON.stringify(propertiesService.getScriptProperties().getProperties()),
-      ).not.toContain("permissions");
-      permissions = ["staff:read", "staff:create"];
-      const restored = appsScriptAuth({ client, storage });
-      expect((await restored.restoreSession())?.user.data.permissions).toEqual(
-        permissions,
-      );
-      expectTypeOf(restored.getState().user?.data.permissions).toEqualTypeOf<
-        string[] | undefined
-      >();
-      expect(restored.getUser()?.data.permissions).toEqual(permissions);
-      expect(afterSignIn).toHaveBeenCalledTimes(4);
-      const currentUser = results[3]!.user.id;
-      externalAuth.getUserId.mockResolvedValue(currentUser);
-      expect((await auth.sync()).synchronized).toBe(true);
-      expect(auth.getUser()?.data.permissions).toEqual(permissions);
-      expect(externalAuth.signIn).not.toHaveBeenCalled();
-      await server.signOut.execute(results[3]!.token);
-      expect(await restored.restoreSession()).toBeNull();
-      expect(restored.getUser()).toBeNull();
-    },
-  );
+        await client.getSession({ sessionId: result.token }),
+      ).toMatchObject({ id: result.token, user: result.user });
+    }
+    expect(afterSignIn).toHaveBeenCalledTimes(4);
+    expect(
+      JSON.stringify(propertiesService.getScriptProperties().getProperties()),
+    ).not.toContain("permissions");
+    permissions = ["staff:read", "staff:create"];
+    const restored = appsScriptAuth({ client, storage });
+    expect((await restored.restoreSession())?.user.data.permissions).toEqual(
+      permissions,
+    );
+    expectTypeOf(restored.getState().user?.data.permissions).toEqualTypeOf<
+      string[] | undefined
+    >();
+    expect(restored.getUser()?.data.permissions).toEqual(permissions);
+    expect(afterSignIn).toHaveBeenCalledTimes(4);
+    const currentUser = results[3]!.user.id;
+    externalAuth.getUserId.mockResolvedValue(currentUser);
+    expect((await auth.sync()).synchronized).toBe(true);
+    expect(auth.getUser()?.data.permissions).toEqual(permissions);
+    expect(externalAuth.signIn).not.toHaveBeenCalled();
+    server.signOut.execute(results[3]!.token);
+    expect(await restored.restoreSession()).toBeNull();
+    expect(restored.getUser()).toBeNull();
+  });
 
   it("propagates data failures without issuing a session or running sign-in hooks", async () => {
     const error = new Error("User data unavailable");
     const data = vi.fn(() => ({ permissions: ["staff:read"] }));
     const { server, auth, users, afterSignIn, propertiesService } = setup(data);
     const signedUp = await auth.signUp({ name: "Email", ...credentials });
-    await server.signOut.execute(signedUp.token);
+    server.signOut.execute(signedUp.token);
     data.mockImplementation(() => {
       throw error;
     });
@@ -193,15 +187,17 @@ describe("user.data across authentication and RPC restoration", () => {
   });
 
   it("distinguishes restore data failures from invalid, expired and deleted-user sessions", async () => {
-    const data = vi.fn(async () => ({ permissions: ["staff:read"] }));
+    const data = vi.fn(() => ({ permissions: ["staff:read"] }));
     const { server, auth, client, storage, users, repository, afterSignIn } =
       setup(data);
     const signedUp = await auth.signUp({ name: "Email", ...credentials });
     const calls = data.mock.calls.length;
-    data.mockRejectedValue(new Error("User data unavailable"));
+    data.mockImplementation(() => {
+      throw new Error("User data unavailable");
+    });
     await expect(auth.restoreSession()).rejects.toThrow("INTERNAL_ERROR");
     expect(storage.get()).toBe(signedUp.token);
-    expect(await server.session.get(signedUp.token)).not.toBeNull();
+    expect(server.session.get(signedUp.token)).not.toBeNull();
     expect(await client.getSession({ sessionId: "invalid" })).toBeNull();
     expect(data).toHaveBeenCalledTimes(calls + 1);
     users.clear();

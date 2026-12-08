@@ -41,7 +41,7 @@ export class SheetOrmAuthorizationRepository<
     schema: SheetOrmAuthorizationSchema<T, R, P>;
   }) {
     this.role = {
-      findByUserId: async (userId) =>
+      findByUserId: (userId) =>
         db
           .table(schema.role.modelName)
           .find()
@@ -52,7 +52,7 @@ export class SheetOrmAuthorizationRepository<
             return record[schema.role.fields.role] as string;
           }),
 
-      assign: async (userId, role) => {
+      assign: (userId, role) => {
         db.table(schema.role.modelName).upsert([
           {
             [schema.role.fields.id]: assignmentKey(userId, role),
@@ -62,13 +62,13 @@ export class SheetOrmAuthorizationRepository<
         ]);
       },
 
-      revoke: async (userId, role) => {
+      revoke: (userId, role) => {
         db.table(schema.role.modelName).delete([assignmentKey(userId, role)]);
       },
     };
 
     this.permission = {
-      findByUserId: async (userId) =>
+      findByUserId: (userId) =>
         db
           .table(schema.permission.modelName)
           .find()
@@ -84,7 +84,7 @@ export class SheetOrmAuthorizationRepository<
             };
           }),
 
-      set: async (userId, permission, effect) => {
+      set: (userId, permission, effect) => {
         db.table(schema.permission.modelName).upsert([
           {
             [schema.permission.fields.id]: assignmentKey(userId, permission),
@@ -95,7 +95,7 @@ export class SheetOrmAuthorizationRepository<
         ]);
       },
 
-      revoke: async (userId, permission) => {
+      revoke: (userId, permission) => {
         db.table(schema.permission.modelName).delete([
           assignmentKey(userId, permission),
         ]);

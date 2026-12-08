@@ -5,7 +5,7 @@ import { Session } from "../../src/domain/Session";
 import { AppsScriptPropertiesSessionStorage } from "../../src/storage/AppsScriptPropertiesSessionStorage";
 
 describe("AppsScriptPropertiesSessionStorage", () => {
-  it("Sessionを保存して取得できる", async () => {
+  it("Sessionを保存して取得できる", () => {
     const propertiesService = new InMemoryPropertiesService();
     const storage = new AppsScriptPropertiesSessionStorage(
       propertiesService.getScriptProperties(),
@@ -18,24 +18,24 @@ describe("AppsScriptPropertiesSessionStorage", () => {
       expiresAt: new Date("2099-09-09T00:00:00.000Z"),
     });
 
-    await storage.save(session);
+    storage.save(session);
 
-    const restored = await storage.get("session-1");
+    const restored = storage.get("session-1");
 
     expect(restored).toEqual(session);
     expect(restored).toBeInstanceOf(Session);
   });
 
-  it("存在しないSessionはnullを返す", async () => {
+  it("存在しないSessionはnullを返す", () => {
     const propertiesService = new InMemoryPropertiesService();
     const storage = new AppsScriptPropertiesSessionStorage(
       propertiesService.getScriptProperties(),
     );
 
-    await expect(storage.get("missing-session")).resolves.toBeNull();
+    expect(storage.get("missing-session")).toBeNull();
   });
 
-  it("保存したSessionを削除できる", async () => {
+  it("保存したSessionを削除できる", () => {
     const propertiesService = new InMemoryPropertiesService();
     const storage = new AppsScriptPropertiesSessionStorage(
       propertiesService.getScriptProperties(),
@@ -48,16 +48,16 @@ describe("AppsScriptPropertiesSessionStorage", () => {
       expiresAt: new Date("2099-09-09T00:00:00.000Z"),
     });
 
-    await storage.save(session);
+    storage.save(session);
 
-    expect(await storage.get("session-1")).not.toBeNull();
+    expect(storage.get("session-1")).not.toBeNull();
 
-    await storage.delete("session-1");
+    storage.delete("session-1");
 
-    expect(await storage.get("session-1")).toBeNull();
+    expect(storage.get("session-1")).toBeNull();
   });
 
-  it("期限切れSessionを取得した場合は削除してnullを返す", async () => {
+  it("期限切れSessionを取得した場合は削除してnullを返す", () => {
     const propertiesService = new InMemoryPropertiesService();
     const properties = propertiesService.getScriptProperties();
 
@@ -70,14 +70,14 @@ describe("AppsScriptPropertiesSessionStorage", () => {
       expiresAt: new Date("2020-01-02T00:00:00.000Z"),
     });
 
-    await storage.save(expiredSession);
+    storage.save(expiredSession);
 
-    await expect(storage.get("session-1")).resolves.toBeNull();
+    expect(storage.get("session-1")).toBeNull();
 
     expect(properties.getProperty("session:session-1")).toBeNull();
   });
 
-  it("cleanupExpiredは期限切れSessionだけ削除する", async () => {
+  it("cleanupExpiredは期限切れSessionだけ削除する", () => {
     const propertiesService = new InMemoryPropertiesService();
     const properties = propertiesService.getScriptProperties();
 
@@ -97,17 +97,17 @@ describe("AppsScriptPropertiesSessionStorage", () => {
       expiresAt: new Date("2099-01-01T00:00:00.000Z"),
     });
 
-    await storage.save(expiredSession);
-    await storage.save(activeSession);
+    storage.save(expiredSession);
+    storage.save(activeSession);
 
-    await storage.cleanupExpired();
+    storage.cleanupExpired();
 
     expect(properties.getProperty("session:expired-session")).toBeNull();
 
     expect(properties.getProperty("session:active-session")).not.toBeNull();
   });
 
-  it("cleanupExpiredはSession以外のPropertyを削除しない", async () => {
+  it("cleanupExpiredはSession以外のPropertyを削除しない", () => {
     const propertiesService = new InMemoryPropertiesService();
     const properties = propertiesService.getScriptProperties();
 
@@ -122,16 +122,16 @@ describe("AppsScriptPropertiesSessionStorage", () => {
       expiresAt: new Date("2020-01-02T00:00:00.000Z"),
     });
 
-    await storage.save(expiredSession);
+    storage.save(expiredSession);
 
-    await storage.cleanupExpired();
+    storage.cleanupExpired();
 
     expect(properties.getProperty("API_KEY")).toBe("secret-value");
 
     expect(properties.getProperty("session:expired-session")).toBeNull();
   });
 
-  it("Sessionはsession: prefix付きで保存される", async () => {
+  it("Sessionはsession: prefix付きで保存される", () => {
     const propertiesService = new InMemoryPropertiesService();
     const properties = propertiesService.getScriptProperties();
 
@@ -144,7 +144,7 @@ describe("AppsScriptPropertiesSessionStorage", () => {
       expiresAt: new Date("2099-01-01T00:00:00.000Z"),
     });
 
-    await storage.save(session);
+    storage.save(session);
 
     expect(properties.getProperty("session:session-1")).not.toBeNull();
 

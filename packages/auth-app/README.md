@@ -119,7 +119,7 @@ const app = new AppsScript().use(authentication(auth));
 `authentication()` は `AppsScriptAuth` の既存 session API を利用します。
 
 ```ts
-const session = await auth.session.get(token);
+const session = auth.session.get(token);
 ```
 
 有効な session が取得できた場合、middleware はその session を `AppsScript` state に設定します。
@@ -184,8 +184,8 @@ JSON として扱える `null` です（0.5.0 以降）。
 `@gasboost/auth` 側の API 自体は変更されません。
 
 ```ts
-await auth.session.get("session-id");
-await auth.signOut.execute("session-id");
+auth.session.get("session-id");
+auth.signOut.execute("session-id");
 ```
 
 ## Authorization Middleware
@@ -331,22 +331,43 @@ const app = new AppsScript()
   });
 ```
 
-`authentication(auth)` が session state を保証するため、後続 handler では `session` は `undefined` になりません。
+RPC では `authentication(auth)` が検証済みの session を state に設定します。
 
 application user が必要な場合は `session.userId` を利用して application 側で取得します。
 
 ```ts
 const app = new AppsScript()
   .use(authentication(auth))
-  .call("getProfile", async (_input, context) => {
+  .call("getProfile", (_input, context) => {
     const session = context.state.get("session");
-    const user = await userRepository.find(session.userId);
+    const user = userRepository.find(session.userId);
 
     return user;
   });
 ```
 
 `@gasboost/auth-app` は application User の取得までは担当しません。
+
+## HTTP と RPC の認可
+
+`authorization(service, requirement)` は HTTP と RPC の両方で、state に設定された認証済み session を使います。session がなければ `UNAUTHORIZED`、権限がなければ `FORBIDDEN` を投げます。
+
+`authentication(auth)` は RPC metadata から session token を取得します。保護された GET / POST には、HTTP の認証情報を検証して `context.state.set("session", session)` を実行する同期 Middleware を用意し、認可より先に登録してください。
+
+```ts
+// authenticateHttp は consumer の同期 Middleware。検証済み session を state に設定する。
+const app = new AppsScript().use(authErrorHandler()).post(
+  (_request, context) => {
+    const session = context.state.get("session");
+    return ContentService.createTextOutput(
+      JSON.stringify(readProjects(session.userId)),
+    ).setMimeType(ContentService.MimeType.JSON);
+  },
+  [authenticateHttp, authorization(access, { project: ["read"] })],
+);
+```
+
+`app.callPost(e)` はこの同期チェーンから `TextOutput` を直接返します。RPC の `app.dispatch()` とブラウザの RPC クライアントは引き続き非同期です。
 
 ## Unauthorized
 
@@ -441,7 +462,7 @@ SignIn / SignUp と `getSession` に戻り値の型が自動伝播します。�
 
 ```ts
 const app = new AppsScript().calls(handlers(auth));
-const restored = await handlers(auth).getSession({ sessionId });
+const restored = handlers(auth).getSession({ sessionId });
 restored?.user.data.permissions; // consumer が user.data で定義した型
 ```
 

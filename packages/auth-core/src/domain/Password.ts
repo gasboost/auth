@@ -23,7 +23,7 @@ export class Password {
     this.parameters = resolveArgon2Parameters(parameters);
   }
 
-  async hash(): Promise<HashedPassword> {
+  hash(): HashedPassword {
     return this.withBytes(
       (password, secret) =>
         new HashedPassword({
@@ -37,7 +37,7 @@ export class Password {
     );
   }
 
-  async verify(encoded: string): Promise<boolean> {
+  verify(encoded: string): boolean {
     // Reject oversized or malformed stored credentials before loading WASM.
     if (encoded.length > maxPhcLength) return false;
     const match = phcPattern.exec(encoded);
@@ -86,7 +86,7 @@ export class HashedPassword {
     this.value = value;
   }
 
-  async verify(password: Password): Promise<boolean> {
+  verify(password: Password): boolean {
     return password.verify(this.value);
   }
 }

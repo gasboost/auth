@@ -12,19 +12,6 @@ const syncAuth = new AppsScriptAuth({
     data: ({ user }) => ({ permissions: ["staff:read"], employeeId: user.id }),
   },
 });
-const asyncAuth = new AppsScriptAuth({
-  ...config,
-  hooks: { afterSignIn: async () => ({ customToken: "token" }) },
-  user: {
-    data: async ({ user }) => ({
-      permissions: ["staff:read"],
-      employeeId: user.id,
-    }),
-  },
-});
-const syncApp = new AppsScript().calls(handlers(syncAuth));
-const asyncApp = new AppsScript().calls(handlers(asyncAuth));
-export type SyncUserDataApp = InferAppsScript<typeof syncApp>;
-export type AsyncUserDataApp = InferAppsScript<typeof asyncApp>;
-void syncApp;
-void asyncApp;
+const app = new AppsScript().calls(handlers(syncAuth));
+export type UserDataApp = InferAppsScript<typeof app>;
+void app;

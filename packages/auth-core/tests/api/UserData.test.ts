@@ -5,16 +5,16 @@ import { resolveUser } from "../../src/api/UserData";
 describe("resolveUser", () => {
   const user = new User({ id: "user-1", name: "Taro", accounts: [] });
 
-  it("preserves the original user and type without a provider", async () => {
-    const result = await resolveUser<never>(user);
+  it("preserves the original user and type without a provider", () => {
+    const result = resolveUser<never>(user);
     expect(result).toBe(user);
     expectTypeOf(result).toEqualTypeOf<User>();
     // @ts-expect-error data requires a provider
     void result.data;
   });
 
-  it("adds data to a fresh User while preserving domain methods", async () => {
-    const result = await resolveUser(user, ({ user: base }) => ({
+  it("adds data to a fresh User while preserving domain methods", () => {
+    const result = resolveUser(user, ({ user: base }) => ({
       id: base.id,
     }));
     expect(result).not.toBe(user);
@@ -25,8 +25,8 @@ describe("resolveUser", () => {
     expectTypeOf(result.data.id).toEqualTypeOf<string>();
   });
 
-  it("retains explicitly undefined callback results as data", async () => {
-    const result = await resolveUser(user, async () => undefined);
+  it("retains explicitly undefined callback results as data", () => {
+    const result = resolveUser(user, () => undefined);
     expect(result).toHaveProperty("data", undefined);
     expectTypeOf(result.data).toEqualTypeOf<undefined>();
   });

@@ -48,16 +48,16 @@ function setup(expiresIn = 1200) {
   let saved: User | null = null;
   const repository = {
     user: {
-      find: vi.fn(async () => saved),
-      create: vi.fn(async (user: User) => {
+      find: vi.fn(() => saved),
+      create: vi.fn((user: User) => {
         saved = user;
         return user;
       }),
     },
-    account: { findByIdentity: vi.fn(async () => saved?.accounts[0] ?? null) },
+    account: { findByIdentity: vi.fn(() => saved?.accounts[0] ?? null) },
     passwordCredential: {
-      findByResetTokenHash: vi.fn(async () => null),
-      save: vi.fn(async () => {}),
+      findByResetTokenHash: vi.fn(() => null),
+      save: vi.fn(() => undefined),
     },
   } satisfies AppsScriptAuthRepository;
   const claims = vi.fn(({ session }: import("../src").FirebaseAuthContext) => ({
@@ -146,7 +146,7 @@ describe("firebaseAuthHandlers", () => {
     storage.set(signedUp.session.id);
     const signedIn = await client.signInAppsScript({});
     storage.set(signedIn.session.id);
-    const state = await auth.session.get(signedIn.session.id);
+    const state = auth.session.get(signedIn.session.id);
     expect(afterSignIn).toHaveBeenCalledTimes(2);
     const initial = payload(signedIn.hooks.customToken);
     const result = await client.issueFirebaseCustomToken();
@@ -162,7 +162,7 @@ describe("firebaseAuthHandlers", () => {
     expect(claims).toHaveBeenLastCalledWith({ session: state });
     expect(afterSignIn).toHaveBeenCalledTimes(3);
     expect(afterSignIn).toHaveBeenLastCalledWith({ session: state });
-    expect(await auth.session.get(signedIn.session.id)).toEqual(state);
+    expect(auth.session.get(signedIn.session.id)).toEqual(state);
     // Only signup/signin access the account and user repository.
     expect(repository.user.create).toHaveBeenCalledOnce();
     expect(repository.account.findByIdentity).toHaveBeenCalledTimes(2);

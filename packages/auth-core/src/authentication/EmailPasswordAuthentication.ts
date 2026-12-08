@@ -90,8 +90,8 @@ export class EmailPasswordAuthentication implements Authentication<EmailPassword
     private readonly config: EmailPasswordAuthConfig,
   ) {}
 
-  async verify(credential: EmailPasswordCredential): Promise<User> {
-    const account = await this.repository.account.findByIdentity(
+  verify(credential: EmailPasswordCredential): User {
+    const account = this.repository.account.findByIdentity(
       authPattern.emailPassword,
       credential.email,
     );
@@ -112,14 +112,14 @@ export class EmailPasswordAuthentication implements Authentication<EmailPassword
       this.utilities,
     );
 
-    if (!(await account.identity.verify(password))) {
+    if (!account.identity.verify(password)) {
       throw new AuthError({
         code: AUTH_ERROR_CODES.INVALID_CREDENTIALS,
         message: "Invalid credentials",
       });
     }
 
-    const user = await this.repository.user.find(account.userId);
+    const user = this.repository.user.find(account.userId);
 
     if (!user) {
       throw new Error("User not found");
