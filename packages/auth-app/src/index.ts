@@ -5,6 +5,14 @@ export {
   authorizationHandlers,
   type AuthorizationHandlers,
 } from "./authorizationHandlers";
-export type { AuthSession, AuthState } from "./AuthState";
+export type {
+  AuthPrincipal,
+  AuthSession,
+  AuthState,
+  PatAuthState,
+  SessionAuthState,
+} from "./AuthState";
 export { handlers } from "./handlers";
 export type { AuthHandlers } from "./handlers";
+export { patAuthentication } from "./patAuthentication";
+export { patHandlers } from "./patHandlers";

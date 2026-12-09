@@ -26,6 +26,7 @@ const packages = [
       "AccountDTO",
       "SessionDTO",
       "AppsScriptAuth",
+      "AppsScriptAuthPat",
       "AppsScriptAuthorization",
       "createAuthTables",
       "createAuthorizationTables",
@@ -66,10 +67,12 @@ const packages = [
       "authorization",
       "authorizationHandlers",
       "handlers",
+      "patAuthentication",
+      "patHandlers",
     ],
     peers: {
       "@gasboost/app": "^5.5.0",
-      "@gasboost/auth": "^0.14.0",
+      "@gasboost/auth": "^0.15.0",
     },
   },
   {
@@ -77,7 +80,7 @@ const packages = [
     directory: join(rootDirectory, "packages", "auth-sheetorm"),
     exports: ["SheetOrmAuthRepository", "SheetOrmAuthorizationRepository"],
     peers: {
-      "@gasboost/auth": "^0.14.0",
+      "@gasboost/auth": "^0.15.0",
       "@gasboost/sheetorm": "^3.1.0 || ^4.0.0",
     },
   },
@@ -87,7 +90,7 @@ const packages = [
     exports: ["FirebaseAuthHook", "firebaseAuthHandlers"],
     peers: {
       "@gasboost/app": "^5.2.0",
-      "@gasboost/auth-app": "^0.10.0",
+      "@gasboost/auth-app": "^0.11.0",
     },
   },
 ];
@@ -338,6 +341,8 @@ import {
   authentication,
   authErrorHandler,
   handlers,
+  patAuthentication,
+  patHandlers,
 } from "@gasboost/auth-app";
 
 import {
@@ -354,12 +359,13 @@ import {
   SheetTable,
 } from "@gasboost/sheetorm";
 
-const definitions = createAuthTables();
+const definitions = createAuthTables({ pat: {} });
 
 const tables = [
   new SheetTable({ ...definitions.user, dbId: "spreadsheet-id" }),
   new SheetTable({ ...definitions.account, dbId: "spreadsheet-id" }),
   new SheetTable({ ...definitions.passwordReset, dbId: "spreadsheet-id" }),
+  new SheetTable({ ...definitions.pat, dbId: "spreadsheet-id" }),
 ] as const;
 
 const db = new SheetDB({
@@ -383,6 +389,7 @@ const firebaseHook = new FirebaseAuthHook({
 });
 
 const serverAuth = new AppsScriptAuth({
+  pat: { enabled: true },
   user: { data: ({ user }) => ({ permissions: ["staff:read"], employeeId: user.id }) },
   hooks: { afterSignIn: firebaseHook.afterSignIn },
   appsScript: {
@@ -435,10 +442,17 @@ const app = new AppsScript()
   .calls(handlers(serverAuth))
   .use(authentication(serverAuth))
   .calls(firebaseAuthHandlers(firebaseHook))
+  .calls(patHandlers(serverAuth))
   .call("updateProfile", (input: { name: string }, context) => ({
     name: input.name,
     userId: context.state.get("session").userId,
   }));
+new AppsScript().post((_request, context) => {
+  const subjectId: string = context.state.get("principal").userId;
+  const patId: string = context.state.get("pat").id;
+  void [subjectId, patId];
+  return {} as never;
+}, [patAuthentication(serverAuth)]);
 // @ts-expect-error Account administration is not exposed as public RPC
 const forbiddenRpc: keyof InferAppsScript<typeof app> = "addAccount";
 void forbiddenRpc;
@@ -513,6 +527,19 @@ void auth.signUpAppsScript({ name: "Taro" });
 void auth.restoreSession();
 void auth.signOut();
 void client.updateProfile({ name: "Taro" });
+async function managePat() {
+  const issued = await client.createPat({ name: "MCP", expiresAt: null, permissions: ["project:read"] });
+  const token: string = issued.token;
+  const stored = (await client.listPats())[0]!;
+  const createdAt: string = stored.createdAt;
+  // @ts-expect-error Only the create response contains the token.
+  void stored.token;
+  // @ts-expect-error No public response contains the digest.
+  void issued.pat.tokenHash;
+  await client.revokePat({ patId: stored.id });
+  return { token, createdAt };
+}
+void managePat;
 const remote: AuthRemote<{ token: string; user: null }, { email: string }, { name: string }> = {
   signIn: async () => ({ token: "token", user: null }),
   signUp: async () => ({ token: "token", user: null }),

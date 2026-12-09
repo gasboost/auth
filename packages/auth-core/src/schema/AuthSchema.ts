@@ -1,4 +1,38 @@
+const patFields = {
+  id: "id",
+  userId: "userId",
+  name: "name",
+  tokenHash: "tokenHash",
+  createdAt: "createdAt",
+  expiresAt: "expiresAt",
+  revokedAt: "revokedAt",
+  permissions: "permissions",
+} as const;
+
+type PatField = keyof typeof patFields;
+
+export type PatSchema = {
+  modelName: string;
+  fields: Record<PatField, string>;
+};
+
+type PatSchemaOptions = {
+  modelName?: string;
+  fields?: Partial<PatSchema["fields"]>;
+};
+type ResolvedPatSchema<P> = {
+  modelName: PropertyOrDefault<P, "modelName", "pat">;
+  fields: {
+    [K in PatField]: PropertyOrDefault<Fields<P>, K, (typeof patFields)[K]>;
+  };
+};
+
+type OptionalPatSchema<P> = P extends PatSchemaOptions
+  ? { pat: ResolvedPatSchema<P> }
+  : { pat?: undefined };
+
 export type AuthSchemaOptions = {
+  pat?: PatSchemaOptions;
   user?: {
     modelName?: string;
     fields?: {
@@ -29,6 +63,7 @@ export type AuthSchemaOptions = {
 };
 
 export type AuthSchema = {
+  pat?: PatSchema;
   user: {
     modelName: string;
     fields: {
@@ -80,7 +115,9 @@ type PropertyOrDefault<T, K extends PropertyKey, Default extends string> = [
       : Default
     : Default;
 
-export type ResolveAuthSchema<O extends AuthSchemaOptions> = {
+export type ResolveAuthSchema<O extends AuthSchemaOptions> = OptionalPatSchema<
+  Section<O, "pat">
+> & {
   user: {
     modelName: PropertyOrDefault<Section<O, "user">, "modelName", "user">;
     fields: {
@@ -152,6 +189,24 @@ export function resolveAuthSchema<const O extends AuthSchemaOptions>(
   options: O,
 ): ResolveAuthSchema<O> {
   return {
+    ...(options.pat
+      ? {
+          pat: {
+            modelName: options.pat.modelName ?? "pat",
+            fields: {
+              id: options.pat.fields?.id ?? patFields.id,
+              userId: options.pat.fields?.userId ?? patFields.userId,
+              name: options.pat.fields?.name ?? patFields.name,
+              tokenHash: options.pat.fields?.tokenHash ?? patFields.tokenHash,
+              createdAt: options.pat.fields?.createdAt ?? patFields.createdAt,
+              expiresAt: options.pat.fields?.expiresAt ?? patFields.expiresAt,
+              revokedAt: options.pat.fields?.revokedAt ?? patFields.revokedAt,
+              permissions:
+                options.pat.fields?.permissions ?? patFields.permissions,
+            },
+          },
+        }
+      : {}),
     user: {
       modelName: options.user?.modelName ?? "user",
       fields: {

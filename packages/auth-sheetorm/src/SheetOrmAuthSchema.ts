@@ -2,6 +2,7 @@ import type {
   AuthPattern,
   AuthSchema,
   AuthorizationSchema,
+  PatSchema,
 } from "@gasboost/auth";
 import type { SheetTable } from "@gasboost/sheetorm";
 import type { z } from "zod";
@@ -27,7 +28,7 @@ export type SheetOrmFieldAccepting<
   V,
 > = Extract<keyof SheetOrmRecord<T, N>, string> &
   {
-    [K in keyof SheetOrmRecord<T, N>]: V extends SheetOrmRecord<T, N>[K]
+    [K in keyof SheetOrmRecord<T, N>]: [V] extends [SheetOrmRecord<T, N>[K]]
       ? K
       : never;
   }[keyof SheetOrmRecord<T, N>] &
@@ -120,4 +121,21 @@ export type SheetOrmAuthorizationSchema<
 > = {
   role: SheetOrmAuthorizationRoleSchema<T, R>;
   permission: SheetOrmAuthorizationPermissionSchema<T, P>;
+};
+
+export type SheetOrmPatSchema<
+  T extends SheetOrmSchema,
+  N extends SheetOrmTableName<T>,
+> = PatSchema & {
+  modelName: N;
+  fields: {
+    id: SheetOrmFieldAccepting<T, N, string>;
+    userId: SheetOrmFieldAccepting<T, N, string>;
+    name: SheetOrmFieldAccepting<T, N, string>;
+    tokenHash: SheetOrmFieldAccepting<T, N, string>;
+    createdAt: SheetOrmFieldAccepting<T, N, Date>;
+    expiresAt: SheetOrmFieldAccepting<T, N, Date | null>;
+    revokedAt: SheetOrmFieldAccepting<T, N, Date | null>;
+    permissions: SheetOrmFieldAccepting<T, N, string | null>;
+  };
 };
