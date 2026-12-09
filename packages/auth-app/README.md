@@ -378,7 +378,7 @@ function doPost(event: GoogleAppsScript.Events.DoPost) {
 }
 ```
 
-GET にも同じ Middleware を登録できます。接続先では `/exec?path=mcp&pat-token=gasboost_pat_…` の形で指定します。PAT は URL の生のクエリ文字列にちょうど 1 件必要です。フォーム本文の値は認証に使いません。[GAS のイベントパラメーター](https://developers.google.com/apps-script/guides/web#request_parameters)
+GET にも同じ Middleware を登録できます。接続先では `/exec?path=mcp&pat=gasboost_pat_…` の形で指定します。Middleware は `request.queries("pat")` で GAS の統合リクエストパラメーターを取得します。URL クエリとフォーム本文を通じて `pat` は 1 件だけ指定してください。[GAS のイベントパラメーター](https://developers.google.com/apps-script/guides/web#request_parameters)
 
 `authorization` は HTTP と RPC の両方で State の `principal` を要求し、主体がなければ `UNAUTHORIZED`、権限がなければ `FORBIDDEN` を投げます。スコープ付き PAT を許可するには `AppsScriptAuthorization` を使用してください。
 

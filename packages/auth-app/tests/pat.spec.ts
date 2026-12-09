@@ -49,22 +49,29 @@ function setup() {
 }
 
 function postEvent(
-  queryString: string | null,
-  formToken?: string,
+  parameters: Record<string, string[]>,
+  queryString = "",
+  body = "",
 ): GoogleAppsScript.Events.DoPost {
-  // GAS typings declare queryString as string. The actual event can have null.
   return {
     queryString,
-    parameter: formToken ? { "pat-token": formToken } : {},
-    parameters: formToken ? { "pat-token": [formToken] } : {},
+    pathInfo: "",
+    contextPath: "",
+    contentLength: body.length,
+    parameter: Object.fromEntries(
+      Object.entries(parameters).map(([key, values]) => [key, values[0] ?? ""]),
+    ),
+    parameters,
     postData: {
+      length: body.length,
+      name: "postData",
       type: "application/x-www-form-urlencoded",
-      contents: formToken ? `pat-token=${formToken}` : "",
+      contents: body,
     },
-  } as GoogleAppsScript.Events.DoPost;
+  };
 }
 
-it("authenticates GET and POST using only the URL query and sets typed PAT state", () => {
+it("authenticates GET and POST with a single PAT parameter and sets typed PAT state", () => {
   const { auth, user, input, output } = setup();
   const { token, pat } = auth.pat.create(user.id, {
     ...input,
@@ -91,17 +98,20 @@ it("authenticates GET and POST using only the URL query and sets typed PAT state
       },
       [patAuthentication(auth)],
     );
-  const event = postEvent(
-    `path=mcp&pat%2Dtoken=${token}`,
-    "form-is-not-the-query",
+  const queryEvent = postEvent(
+    { path: ["mcp"], pat: [token] },
+    `path=mcp&pat=${token}`,
   );
-  expect(app.callGet(event)).toBe(output);
-  expect(app.callPost(event)).toBe(output);
+  const formEvent = postEvent({ pat: [token] }, "", `pat=${token}`);
+  expect(app.callGet(queryEvent)).toBe(output);
+  expect(app.callPost(queryEvent)).toBe(output);
+  expect(app.callPost(formEvent)).toBe(output);
 });
 
-it("rejects missing, duplicate, invalid, and body-only PAT credentials and any RPC invocation", async () => {
+it("rejects missing, duplicate, invalid and legacy PAT parameters and any RPC invocation", async () => {
   const { auth, user, input, output, metadata } = setup();
   const { token } = auth.pat.create(user.id, input);
+  const verify = vi.spyOn(auth.pat, "verify");
   const handler = vi.fn(() => output);
   const app = new AppsScript()
     .use(authErrorHandler())
@@ -109,16 +119,16 @@ it("rejects missing, duplicate, invalid, and body-only PAT credentials and any R
     .post(handler, [patAuthentication(auth)])
     .call("patOnlyRpc", () => true, [patAuthentication(auth)]);
 
-  for (const query of [
-    null,
-    "",
-    "pat-token",
-    "pat-token=",
-    "pat-token=bad",
-    "pat-token=%ZZ",
-    `pat-token=${token}&pat%2Dtoken=${token}`,
-  ]) {
-    const event = postEvent(query, token);
+  const rejectedEvents = [
+    postEvent({}),
+    postEvent({ pat: [] }),
+    postEvent({ pat: [""] }, "pat="),
+    postEvent({ pat: ["bad"] }, "pat=bad"),
+    postEvent({ "pat-token": [token] }, `pat-token=${token}`),
+    postEvent({ pat: [token, token] }, `pat=${token}&pat=${token}`),
+    postEvent({ pat: [token, token] }, `pat=${token}`, `pat=${token}`),
+  ];
+  for (const event of rejectedEvents) {
     expect(() => app.callGet(event)).toThrow(
       expect.objectContaining({ code: "UNAUTHORIZED" }),
     );
@@ -126,9 +136,10 @@ it("rejects missing, duplicate, invalid, and body-only PAT credentials and any R
       expect.objectContaining({ code: "UNAUTHORIZED" }),
     );
   }
+  expect(verify.mock.calls).toEqual([["bad"], ["bad"]]);
   expect(handler).not.toHaveBeenCalled();
   await expect(
-    app.dispatch("patOnlyRpc", { "pat-token": token }, metadata),
+    app.dispatch("patOnlyRpc", { pat: token }, metadata),
   ).rejects.toThrow('"code":"UNAUTHORIZED"');
 });
 
@@ -170,7 +181,7 @@ it("uses the same policy on Session and PAT paths and intersects with the curren
       authentication(auth),
       readAndUpdate,
     ]);
-  const event = (token: string) => postEvent(`pat-token=${token}`);
+  const event = (token: string) => postEvent({ pat: [token] });
   const denied = expect.objectContaining({ code: "FORBIDDEN" });
 
   expect(app.callGet(event(scoped.token))).toBe(output);
@@ -201,7 +212,7 @@ it("fails closed when a legacy authorization service could ignore a PAT permissi
     () => output,
     [patAuthentication(auth), authorization({ can }, { project: ["read"] })],
   );
-  expect(() => app.callGet(postEvent(`pat-token=${token}`))).toThrow(
+  expect(() => app.callGet(postEvent({ pat: [token] }))).toThrow(
     expect.objectContaining({ code: "FORBIDDEN" }),
   );
   expect(can).not.toHaveBeenCalled();
@@ -264,7 +275,7 @@ it("manages only the caller's tokens over session-authenticated RPC", async () =
     },
     [patAuthentication(auth)],
   );
-  expect(() => http.callPost(postEvent(`pat-token=${other.token}`))).toThrow(
+  expect(() => http.callPost(postEvent({ pat: [other.token] }))).toThrow(
     expect.objectContaining({ code: "UNAUTHORIZED" }),
   );
 
@@ -282,7 +293,7 @@ it("propagates backend failures without turning them into unauthorized responses
   const app = new AppsScript().post(() => {
     throw new Error("unexpected handler");
   }, [patAuthentication({ pat: { verify } })]);
-  expect(() => app.callPost(postEvent("pat-token=present"))).toThrow(
+  expect(() => app.callPost(postEvent({ pat: ["present"] }))).toThrow(
     /^PAT repository operation failed$/,
   );
 });
