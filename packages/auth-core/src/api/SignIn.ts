@@ -51,11 +51,9 @@ export class SignIn<TCredential, THookResult = undefined, TData = never> {
     this.userData = userData;
   }
 
-  public async execute(
-    credential: TCredential,
-  ): Promise<SignInResult<THookResult, TData>> {
-    const baseUser = await this.authentication.verify(credential);
-    const user = await resolveUser(baseUser, this.userData);
+  public execute(credential: TCredential): SignInResult<THookResult, TData> {
+    const baseUser = this.authentication.verify(credential);
+    const user = resolveUser(baseUser, this.userData);
 
     const session = new Session({
       id: this.utilities.getUuid(),
@@ -64,7 +62,7 @@ export class SignIn<TCredential, THookResult = undefined, TData = never> {
       expiresAt: new Date(Date.now() + this.expiresIn),
     });
 
-    await this.sessionStorage.save(session);
+    this.sessionStorage.save(session);
 
     if (!this.afterSignIn) {
       return {
@@ -79,7 +77,7 @@ export class SignIn<TCredential, THookResult = undefined, TData = never> {
     };
 
     try {
-      const hooks = await this.afterSignIn(context);
+      const hooks = this.afterSignIn(context);
 
       return {
         user: new UserDTO<TData>(user),
@@ -88,7 +86,7 @@ export class SignIn<TCredential, THookResult = undefined, TData = never> {
       } as SignInResult<THookResult, TData>;
     } catch (error) {
       try {
-        await this.sessionStorage.delete(session.id);
+        this.sessionStorage.delete(session.id);
       } catch {
         // Preserve the original hook error.
       }

@@ -1,16 +1,24 @@
 import { AppsScriptError, type AppsScriptMiddleware } from "@gasboost/app";
 import { AuthError } from "@gasboost/auth/errors";
 
-/** Register before the RPCs whose auth failures should be exposed. */
+function rethrowAuthError(error: unknown): never {
+  if (error instanceof AuthError) {
+    throw new AppsScriptError({ code: error.code, message: error.message });
+  }
+  throw error;
+}
+
+/** Register before the handlers whose auth failures should be exposed. */
 export function authErrorHandler(): AppsScriptMiddleware {
-  return async (_context, next) => {
+  return (_context, next) => {
     try {
-      return await next();
-    } catch (error) {
-      if (error instanceof AuthError) {
-        throw new AppsScriptError({ code: error.code, message: error.message });
+      const result = next();
+      if (typeof (result as PromiseLike<unknown> | null)?.then === "function") {
+        return Promise.resolve(result).catch(rethrowAuthError);
       }
-      throw error;
+      return result;
+    } catch (error) {
+      rethrowAuthError(error);
     }
   };
 }

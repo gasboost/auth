@@ -51,19 +51,19 @@ export class AppsScriptAuthRegistration {
     }
   }
 
-  async email(input: EmailPasswordRegistrationInput): Promise<UserDTO> {
+  email(input: EmailPasswordRegistrationInput): UserDTO {
     if (!this.emailPasswordRegistration) {
       throw new Error("Email and password authentication is disabled");
     }
 
-    return new UserDTO(await this.emailPasswordRegistration.register(input));
+    return new UserDTO(this.emailPasswordRegistration.register(input));
   }
 
-  async appsScript(input: AppsScriptRegistrationInput): Promise<UserDTO> {
+  appsScript(input: AppsScriptRegistrationInput): UserDTO {
     if (!this.appsScriptRegistration) {
       throw new Error("Apps Script authentication is disabled");
     }
 
-    return new UserDTO(await this.appsScriptRegistration.register(input));
+    return new UserDTO(this.appsScriptRegistration.register(input));
   }
 }

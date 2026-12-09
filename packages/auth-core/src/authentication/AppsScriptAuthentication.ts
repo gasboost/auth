@@ -48,7 +48,7 @@ export class AppsScriptAuthentication implements Authentication<AppsScriptCreden
     private readonly session: GoogleAppsScript.Base.Session,
   ) {}
 
-  async verify(__credential: AppsScriptCredential): Promise<User> {
+  verify(__credential: AppsScriptCredential): User {
     const email = this.session.getActiveUser().getEmail();
 
     if (!email) {
@@ -58,7 +58,7 @@ export class AppsScriptAuthentication implements Authentication<AppsScriptCreden
       });
     }
 
-    const account = await this.repository.account.findByIdentity(
+    const account = this.repository.account.findByIdentity(
       authPattern.appsScript,
       email,
     );
@@ -74,7 +74,7 @@ export class AppsScriptAuthentication implements Authentication<AppsScriptCreden
       throw new Error("Invalid identity");
     }
 
-    const user = await this.repository.user.find(account.userId);
+    const user = this.repository.user.find(account.userId);
 
     if (!user) {
       throw new Error("User not found");

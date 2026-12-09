@@ -40,7 +40,7 @@ export class SheetOrmUserRepository<
     this.accountTable = db.definition(schema.account.modelName);
   }
 
-  public async find(id: string): Promise<User | null> {
+  public find(id: string): User | null {
     const userFields = this.schema.user.fields;
     const accountFields = this.schema.account.fields;
 
@@ -118,7 +118,7 @@ export class SheetOrmUserRepository<
     });
   }
 
-  public async create(user: User): Promise<User> {
+  public create(user: User): User {
     const userFields = this.schema.user.fields;
     const accountFields = this.schema.account.fields;
 

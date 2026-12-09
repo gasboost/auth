@@ -15,27 +15,27 @@ function createRepository({
 } = {}) {
   return {
     account: {
-      findByIdentity: vi.fn().mockResolvedValue(account),
+      findByIdentity: vi.fn().mockReturnValue(account),
     },
     user: {
       find: vi.fn(),
-      create: vi.fn(async (user: User) => user),
+      create: vi.fn((user: User) => user),
     },
     passwordCredential: {
-      findByResetTokenHash: vi.fn().mockResolvedValue(null),
+      findByResetTokenHash: vi.fn().mockReturnValue(null),
       save: vi.fn(),
     },
   } satisfies AppsScriptAuthRepository;
 }
 
 describe("AppsScriptRegistration", () => {
-  it("指定メールからUserとAccountを生成して保存する", async () => {
+  it("指定メールからUserとAccountを生成して保存する", () => {
     const repository = createRepository();
     const utilities = new NodeUtilities();
 
     const registration = new AppsScriptRegistration(utilities, repository);
 
-    const user = await registration.register({
+    const user = registration.register({
       name: "Taro",
       email: "user@example.com",
     });
@@ -57,7 +57,7 @@ describe("AppsScriptRegistration", () => {
     expect(repository.user.create).toHaveBeenCalledWith(user);
   });
 
-  it("同じApps Script identityが既に存在する場合は拒否する", async () => {
+  it("同じApps Script identityが既に存在する場合は拒否する", () => {
     const existingAccount = {
       id: "account-1",
       userId: "user-1",
@@ -75,12 +75,12 @@ describe("AppsScriptRegistration", () => {
       repository,
     );
 
-    await expect(
+    expect(() =>
       registration.register({
         name: "Taro",
         email: "user@example.com",
       }),
-    ).rejects.toThrow("Registration failed");
+    ).toThrow("Registration failed");
 
     expect(repository.account.findByIdentity).toHaveBeenCalledWith(
       authPattern.appsScript,
@@ -90,7 +90,7 @@ describe("AppsScriptRegistration", () => {
     expect(repository.user.create).not.toHaveBeenCalled();
   });
 
-  it("identityの重複確認はappsScript providerに限定する", async () => {
+  it("identityの重複確認はappsScript providerに限定する", () => {
     const repository = createRepository();
 
     const registration = new AppsScriptRegistration(
@@ -98,7 +98,7 @@ describe("AppsScriptRegistration", () => {
       repository,
     );
 
-    await registration.register({
+    registration.register({
       name: "Taro",
       email: "user@example.com",
     });
@@ -109,7 +109,7 @@ describe("AppsScriptRegistration", () => {
     );
   });
 
-  it("入力emailが空の場合はRepositoryを触らず失敗する", async () => {
+  it("入力emailが空の場合はRepositoryを触らず失敗する", () => {
     const repository = createRepository();
 
     const registration = new AppsScriptRegistration(
@@ -117,12 +117,12 @@ describe("AppsScriptRegistration", () => {
       repository,
     );
 
-    await expect(
+    expect(() =>
       registration.register({
         name: "Taro",
         email: "",
       }),
-    ).rejects.toThrow("Email is required");
+    ).toThrow("Email is required");
 
     expect(repository.account.findByIdentity).not.toHaveBeenCalled();
 

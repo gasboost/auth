@@ -13,25 +13,25 @@ function createSessionStorage() {
 }
 
 describe("AppsScriptAuthSignOut", () => {
-  it("Sessionを削除する", async () => {
+  it("Sessionを削除する", () => {
     const sessionStorage = createSessionStorage();
 
     const signOut = new AppsScriptAuthSignOut(sessionStorage);
 
-    await signOut.execute("session-1");
+    signOut.execute("session-1");
 
     expect(sessionStorage.delete).toHaveBeenCalledWith("session-1");
   });
 
-  it("SessionStorageの削除エラーをそのまま返す", async () => {
+  it("SessionStorageの削除エラーをそのまま返す", () => {
     const sessionStorage = createSessionStorage();
 
-    vi.mocked(sessionStorage.delete).mockRejectedValue(
-      new Error("delete failed"),
-    );
+    vi.mocked(sessionStorage.delete).mockImplementation(() => {
+      throw new Error("delete failed");
+    });
 
     const signOut = new AppsScriptAuthSignOut(sessionStorage);
 
-    await expect(signOut.execute("session-1")).rejects.toThrow("delete failed");
+    expect(() => signOut.execute("session-1")).toThrow("delete failed");
   });
 });

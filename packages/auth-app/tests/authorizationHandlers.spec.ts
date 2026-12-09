@@ -3,38 +3,38 @@ import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { authorizationHandlers } from "../src";
 
 describe("authorizationHandlers", () => {
-  it("master operation handlersを生成するだけで自動登録しない", async () => {
+  it("master operation handlersを生成するだけで自動登録しない", () => {
     const service = {
       role: {
-        assign: vi.fn().mockResolvedValue(undefined),
-        revoke: vi.fn().mockResolvedValue(undefined),
+        assign: vi.fn().mockReturnValue(undefined),
+        revoke: vi.fn().mockReturnValue(undefined),
       },
       permission: {
-        allow: vi.fn().mockResolvedValue(undefined),
-        deny: vi.fn().mockResolvedValue(undefined),
-        revoke: vi.fn().mockResolvedValue(undefined),
+        allow: vi.fn().mockReturnValue(undefined),
+        deny: vi.fn().mockReturnValue(undefined),
+        revoke: vi.fn().mockReturnValue(undefined),
       },
     };
 
     const handlers = authorizationHandlers(service);
 
-    await handlers.role.assign({
+    handlers.role.assign({
       userId: "user-1",
       role: "manager",
     });
-    await handlers.role.revoke({
+    handlers.role.revoke({
       userId: "user-1",
       role: "manager",
     });
-    await handlers.permission.allow({
+    handlers.permission.allow({
       userId: "user-1",
       permission: "project:delete",
     });
-    await handlers.permission.deny({
+    handlers.permission.deny({
       userId: "user-1",
       permission: "project:update",
     });
-    await handlers.permission.revoke({
+    handlers.permission.revoke({
       userId: "user-1",
       permission: "project:update",
     });
@@ -59,22 +59,22 @@ describe("authorizationHandlers", () => {
   it("handler inputのrole/permissionをserviceから推論する", () => {
     const service = {
       role: {
-        assign: async (_userId: string, _role: "admin" | "manager") => {},
-        revoke: async (_userId: string, _role: "admin" | "manager") => {},
+        assign: (_userId: string, _role: "admin" | "manager") => undefined,
+        revoke: (_userId: string, _role: "admin" | "manager") => undefined,
       },
       permission: {
-        allow: async (
+        allow: (
           _userId: string,
           _permission: "project:read" | "project:update",
-        ) => {},
-        deny: async (
+        ) => undefined,
+        deny: (
           _userId: string,
           _permission: "project:read" | "project:update",
-        ) => {},
-        revoke: async (
+        ) => undefined,
+        revoke: (
           _userId: string,
           _permission: "project:read" | "project:update",
-        ) => {},
+        ) => undefined,
       },
     };
 

@@ -2,18 +2,18 @@ import type { StoredPermissionOverride } from "./AuthorizationPolicy";
 
 export interface AuthorizationRepository {
   readonly role: {
-    findByUserId(userId: string): Promise<readonly string[]>;
-    assign(userId: string, role: string): Promise<void>;
-    revoke(userId: string, role: string): Promise<void>;
+    findByUserId(userId: string): readonly string[];
+    assign(userId: string, role: string): undefined;
+    revoke(userId: string, role: string): undefined;
   };
 
   readonly permission: {
-    findByUserId(userId: string): Promise<readonly StoredPermissionOverride[]>;
+    findByUserId(userId: string): readonly StoredPermissionOverride[];
     set(
       userId: string,
       permission: string,
       effect: StoredPermissionOverride["effect"],
-    ): Promise<void>;
-    revoke(userId: string, permission: string): Promise<void>;
+    ): undefined;
+    revoke(userId: string, permission: string): undefined;
   };
 }

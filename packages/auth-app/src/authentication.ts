@@ -11,7 +11,7 @@ import type { AuthState } from "./AuthState";
 export function authentication(auth: {
   session: Pick<AppsScriptAuth["session"], "get">;
 }): AppsScriptMiddleware<Record<never, never>, AuthState> {
-  return async (context, next) => {
+  return (context, next) => {
     if (context.invocation.type !== "call") {
       return next();
     }
@@ -30,7 +30,7 @@ export function authentication(auth: {
       });
     }
 
-    const session = await auth.session.get(authMetadata.token);
+    const session = auth.session.get(authMetadata.token);
 
     if (session === null) {
       throw new AuthError({

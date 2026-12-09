@@ -22,14 +22,14 @@ function createRepository({
 } = {}) {
   return {
     account: {
-      findByIdentity: vi.fn().mockResolvedValue(account),
+      findByIdentity: vi.fn().mockReturnValue(account),
     },
     user: {
-      find: vi.fn().mockResolvedValue(user),
+      find: vi.fn().mockReturnValue(user),
       create: vi.fn(),
     },
     passwordCredential: {
-      findByResetTokenHash: vi.fn().mockResolvedValue(null),
+      findByResetTokenHash: vi.fn().mockReturnValue(null),
       save: vi.fn(),
     },
   } satisfies AppsScriptAuthRepository;
@@ -50,11 +50,11 @@ function createConfig({
 }
 
 describe("EmailPasswordAuthentication", () => {
-  it("emailとpasswordが正しい場合はUserを返す", async () => {
+  it("emailとpasswordが正しい場合はUserを返す", () => {
     const utilities = new NodeUtilities();
     const config = createConfig();
 
-    const hashedPassword = await new Password(
+    const hashedPassword = new Password(
       "password",
       utilities,
       config.pepper,
@@ -86,7 +86,7 @@ describe("EmailPasswordAuthentication", () => {
       config,
     );
 
-    const result = await authentication.verify({
+    const result = authentication.verify({
       email: "user@example.com",
       password: "password",
     });
@@ -101,7 +101,7 @@ describe("EmailPasswordAuthentication", () => {
     expect(repository.user.find).toHaveBeenCalledWith("user-1");
   });
 
-  it("Accountが存在しない場合は失敗する", async () => {
+  it("Accountが存在しない場合は失敗する", () => {
     const repository = createRepository();
 
     const authentication = new EmailPasswordAuthentication(
@@ -110,20 +110,22 @@ describe("EmailPasswordAuthentication", () => {
       createConfig(),
     );
 
-    await expect(
+    expect(() =>
       authentication.verify({
         email: "user@example.com",
         password: "password",
       }),
-    ).rejects.toMatchObject({
-      code: "INVALID_CREDENTIALS",
-      message: "Invalid credentials",
-    });
+    ).toThrow(
+      expect.objectContaining({
+        code: "INVALID_CREDENTIALS",
+        message: "Invalid credentials",
+      }),
+    );
 
     expect(repository.user.find).not.toHaveBeenCalled();
   });
 
-  it("EmailPasswordIdentityではない場合は失敗する", async () => {
+  it("EmailPasswordIdentityではない場合は失敗する", () => {
     const account = new Account({
       id: "account-1",
       userId: "user-1",
@@ -142,21 +144,21 @@ describe("EmailPasswordAuthentication", () => {
       createConfig(),
     );
 
-    await expect(
+    expect(() =>
       authentication.verify({
         email: "user@example.com",
         password: "password",
       }),
-    ).rejects.toThrow("Invalid identity");
+    ).toThrow("Invalid identity");
 
     expect(repository.user.find).not.toHaveBeenCalled();
   });
 
-  it("passwordが間違っている場合は失敗する", async () => {
+  it("passwordが間違っている場合は失敗する", () => {
     const utilities = new NodeUtilities();
     const config = createConfig();
 
-    const hashedPassword = await new Password(
+    const hashedPassword = new Password(
       "correct-password",
       utilities,
       config.pepper,
@@ -181,23 +183,25 @@ describe("EmailPasswordAuthentication", () => {
       config,
     );
 
-    await expect(
+    expect(() =>
       authentication.verify({
         email: "user@example.com",
         password: "wrong-password",
       }),
-    ).rejects.toMatchObject({
-      code: "INVALID_CREDENTIALS",
-      message: "Invalid credentials",
-    });
+    ).toThrow(
+      expect.objectContaining({
+        code: "INVALID_CREDENTIALS",
+        message: "Invalid credentials",
+      }),
+    );
 
     expect(repository.user.find).not.toHaveBeenCalled();
   });
 
-  it("pepperが異なる場合は失敗する", async () => {
+  it("pepperが異なる場合は失敗する", () => {
     const utilities = new NodeUtilities();
 
-    const hashedPassword = await new Password(
+    const hashedPassword = new Password(
       "password",
       utilities,
       "correct-pepper",
@@ -224,24 +228,26 @@ describe("EmailPasswordAuthentication", () => {
       }),
     );
 
-    await expect(
+    expect(() =>
       authentication.verify({
         email: "user@example.com",
         password: "password",
       }),
-    ).rejects.toMatchObject({
-      code: "INVALID_CREDENTIALS",
-      message: "Invalid credentials",
-    });
+    ).toThrow(
+      expect.objectContaining({
+        code: "INVALID_CREDENTIALS",
+        message: "Invalid credentials",
+      }),
+    );
 
     expect(repository.user.find).not.toHaveBeenCalled();
   });
 
-  it("Userが存在しない場合は失敗する", async () => {
+  it("Userが存在しない場合は失敗する", () => {
     const utilities = new NodeUtilities();
     const config = createConfig();
 
-    const hashedPassword = await new Password(
+    const hashedPassword = new Password(
       "password",
       utilities,
       config.pepper,
@@ -267,21 +273,21 @@ describe("EmailPasswordAuthentication", () => {
       config,
     );
 
-    await expect(
+    expect(() =>
       authentication.verify({
         email: "user@example.com",
         password: "password",
       }),
-    ).rejects.toThrow("User not found");
+    ).toThrow("User not found");
 
     expect(repository.user.find).toHaveBeenCalledWith("user-1");
   });
 
-  it("Account.idをsaltとしてpasswordを検証する", async () => {
+  it("Account.idをsaltとしてpasswordを検証する", () => {
     const utilities = new NodeUtilities();
     const config = createConfig();
 
-    const hashedPassword = await new Password(
+    const hashedPassword = new Password(
       "password",
       utilities,
       config.pepper,
@@ -313,18 +319,18 @@ describe("EmailPasswordAuthentication", () => {
       config,
     );
 
-    await expect(
+    expect(
       authentication.verify({
         email: "user@example.com",
         password: "password",
       }),
-    ).resolves.toBe(user);
+    ).toBe(user);
   });
 
-  it("設定を変えても保存済みPHCのコストで認証できる", async () => {
+  it("設定を変えても保存済みPHCのコストで認証できる", () => {
     const utilities = new NodeUtilities();
 
-    const hashedPassword = await new Password("password", utilities, "pepper", {
+    const hashedPassword = new Password("password", utilities, "pepper", {
       timeCost: 3,
     }).hash();
 
@@ -348,11 +354,11 @@ describe("EmailPasswordAuthentication", () => {
       }),
     );
 
-    await expect(
+    expect(
       authentication.verify({
         email: "user@example.com",
         password: "password",
       }),
-    ).resolves.toBe(user);
+    ).toBe(user);
   });
 });

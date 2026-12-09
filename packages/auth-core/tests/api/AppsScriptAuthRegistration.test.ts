@@ -14,14 +14,14 @@ import type { AppsScriptAuthRepository } from "../../src/storage/AppsScriptAuthR
 function createRepository() {
   return {
     account: {
-      findByIdentity: vi.fn().mockResolvedValue(null),
+      findByIdentity: vi.fn().mockReturnValue(null),
     },
     user: {
-      find: vi.fn().mockResolvedValue(null),
-      create: vi.fn(async (user: User) => user),
+      find: vi.fn().mockReturnValue(null),
+      create: vi.fn((user: User) => user),
     },
     passwordCredential: {
-      findByResetTokenHash: vi.fn().mockResolvedValue(null),
+      findByResetTokenHash: vi.fn().mockReturnValue(null),
       save: vi.fn(),
     },
   } satisfies AppsScriptAuthRepository;
@@ -59,11 +59,11 @@ describe("AppsScriptAuthRegistration", () => {
       password: "password123",
     };
 
-    it("UserとEmailPasswordAccountを作成し、Userを返す", async () => {
+    it("UserとEmailPasswordAccountを作成し、Userを返す", () => {
       const repository = createRepository();
       const registration = createRegistration({ repository });
 
-      const user = await registration.email(input);
+      const user = registration.email(input);
 
       expect(user).toBeInstanceOf(UserDTO);
       expect(user.name).toBe("Taro");
@@ -87,7 +87,7 @@ describe("AppsScriptAuthRegistration", () => {
       );
     });
 
-    it("isSignupEnabled=falseでも登録できる", async () => {
+    it("isSignupEnabled=falseでも登録できる", () => {
       const registration = createRegistration({
         emailPassword: new EmailPasswordAuthConfig({
           enabled: true,
@@ -96,10 +96,10 @@ describe("AppsScriptAuthRegistration", () => {
         }),
       });
 
-      await expect(registration.email(input)).resolves.toBeInstanceOf(UserDTO);
+      expect(registration.email(input)).toBeInstanceOf(UserDTO);
     });
 
-    it("認証方式がdisabledの場合は登録を拒否する", async () => {
+    it("認証方式がdisabledの場合は登録を拒否する", () => {
       const repository = createRepository();
 
       const registration = createRegistration({
@@ -110,14 +110,14 @@ describe("AppsScriptAuthRegistration", () => {
         }),
       });
 
-      await expect(registration.email(input)).rejects.toThrow(
+      expect(() => registration.email(input)).toThrow(
         "Email and password authentication is disabled",
       );
 
       expect(repository.user.create).not.toHaveBeenCalled();
     });
 
-    it("認証方式が未設定の場合は登録を拒否する", async () => {
+    it("認証方式が未設定の場合は登録を拒否する", () => {
       const repository = createRepository();
 
       const registration = new AppsScriptAuthRegistration({
@@ -129,15 +129,15 @@ describe("AppsScriptAuthRegistration", () => {
         utilities: new NodeUtilities(),
       });
 
-      await expect(registration.email(input)).rejects.toThrow();
+      expect(() => registration.email(input)).toThrow();
 
       expect(repository.user.create).not.toHaveBeenCalled();
     });
 
-    it("既存Accountがある場合は登録を拒否する", async () => {
+    it("既存Accountがある場合は登録を拒否する", () => {
       const repository = createRepository();
 
-      vi.mocked(repository.account.findByIdentity).mockResolvedValue({
+      vi.mocked(repository.account.findByIdentity).mockReturnValue({
         id: "existing-account",
         userId: "existing-user",
         identity: {
@@ -148,35 +148,33 @@ describe("AppsScriptAuthRegistration", () => {
 
       const registration = createRegistration({ repository });
 
-      await expect(registration.email(input)).rejects.toThrow(
-        "Registration failed",
-      );
+      expect(() => registration.email(input)).toThrow("Registration failed");
 
       expect(repository.user.create).not.toHaveBeenCalled();
     });
 
-    it("Repositoryの保存エラーを伝播する", async () => {
+    it("Repositoryの保存エラーを伝播する", () => {
       const repository = createRepository();
 
-      repository.user.create.mockRejectedValue(new Error("Repository failure"));
+      repository.user.create.mockImplementation(() => {
+        throw new Error("Repository failure");
+      });
 
       const registration = createRegistration({ repository });
 
-      await expect(registration.email(input)).rejects.toThrow(
-        "Repository failure",
-      );
+      expect(() => registration.email(input)).toThrow("Repository failure");
     });
   });
 
   describe("appsScript()", () => {
-    it("指定されたメールからUserとAccountを作成する", async () => {
+    it("指定されたメールからUserとAccountを作成する", () => {
       const repository = createRepository();
 
       const registration = createRegistration({
         repository,
       });
 
-      const user = await registration.appsScript({
+      const user = registration.appsScript({
         name: "Staff",
         email: "staff@example.com",
       });
@@ -203,7 +201,7 @@ describe("AppsScriptAuthRegistration", () => {
       );
     });
 
-    it("isSignupEnabled=falseでも登録できる", async () => {
+    it("isSignupEnabled=falseでも登録できる", () => {
       const registration = createRegistration({
         appsScript: new AppsScriptAuthenticationConfig({
           enabled: true,
@@ -211,12 +209,12 @@ describe("AppsScriptAuthRegistration", () => {
         }),
       });
 
-      await expect(
+      expect(
         registration.appsScript({ name: "Staff", email: "staff@example.com" }),
-      ).resolves.toBeInstanceOf(UserDTO);
+      ).toBeInstanceOf(UserDTO);
     });
 
-    it("認証方式がdisabledの場合は登録を拒否する", async () => {
+    it("認証方式がdisabledの場合は登録を拒否する", () => {
       const repository = createRepository();
 
       const registration = createRegistration({
@@ -226,14 +224,14 @@ describe("AppsScriptAuthRegistration", () => {
         }),
       });
 
-      await expect(
+      expect(() =>
         registration.appsScript({ name: "Staff", email: "staff@example.com" }),
-      ).rejects.toThrow("Apps Script authentication is disabled");
+      ).toThrow("Apps Script authentication is disabled");
 
       expect(repository.user.create).not.toHaveBeenCalled();
     });
 
-    it("認証方式が未設定の場合は登録を拒否する", async () => {
+    it("認証方式が未設定の場合は登録を拒否する", () => {
       const repository = createRepository();
 
       const registration = new AppsScriptAuthRegistration({
@@ -246,31 +244,31 @@ describe("AppsScriptAuthRegistration", () => {
         utilities: new NodeUtilities(),
       });
 
-      await expect(
+      expect(() =>
         registration.appsScript({ name: "Staff", email: "staff@example.com" }),
-      ).rejects.toThrow();
+      ).toThrow();
 
       expect(repository.user.create).not.toHaveBeenCalled();
     });
 
-    it("指定メールが空なら登録を拒否する", async () => {
+    it("指定メールが空なら登録を拒否する", () => {
       const repository = createRepository();
 
       const registration = createRegistration({
         repository,
       });
 
-      await expect(
+      expect(() =>
         registration.appsScript({ name: "Staff", email: "" }),
-      ).rejects.toThrow("Email is required");
+      ).toThrow("Email is required");
 
       expect(repository.user.create).not.toHaveBeenCalled();
     });
 
-    it("既存Accountがある場合は登録を拒否する", async () => {
+    it("既存Accountがある場合は登録を拒否する", () => {
       const repository = createRepository();
 
-      vi.mocked(repository.account.findByIdentity).mockResolvedValue({
+      vi.mocked(repository.account.findByIdentity).mockReturnValue({
         id: "existing-account",
         userId: "existing-user",
         identity: {
@@ -283,9 +281,9 @@ describe("AppsScriptAuthRegistration", () => {
         repository,
       });
 
-      await expect(
+      expect(() =>
         registration.appsScript({ name: "Staff", email: "staff@example.com" }),
-      ).rejects.toThrow("Registration failed");
+      ).toThrow("Registration failed");
 
       expect(repository.user.create).not.toHaveBeenCalled();
     });

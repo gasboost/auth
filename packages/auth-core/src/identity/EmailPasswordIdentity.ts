@@ -19,7 +19,7 @@ export class EmailPasswordIdentity implements ProviderIdentity {
     this.password = password;
   }
 
-  async verify(password: Password): Promise<boolean> {
+  verify(password: Password): boolean {
     return this.password.verify(password);
   }
 

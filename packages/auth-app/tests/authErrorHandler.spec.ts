@@ -21,11 +21,11 @@ const failure = () =>
 
 describe("authErrorHandler", () => {
   it("converts only AuthError into the public RPC error type", async () => {
-    await expect(
+    expect(() =>
       authErrorHandler()({} as never, () => {
         throw failure();
       }),
-    ).rejects.toBeInstanceOf(AppsScriptError);
+    ).toThrow(AppsScriptError);
     await expect(
       authErrorHandler()({} as never, async () => {
         throw failure();
@@ -41,25 +41,29 @@ describe("authErrorHandler", () => {
     "internal secret",
     null,
     { code: "FORBIDDEN", message: "secret" },
-  ])("rethrows unknown failures unchanged: %s", async (error) => {
-    await expect(
+  ])("rethrows unknown failures unchanged: %s", (error) => {
+    let caught: unknown = Symbol("no exception");
+    try {
       authErrorHandler()({} as never, () => {
         throw error;
-      }),
-    ).rejects.toBe(error);
+      });
+    } catch (cause) {
+      caught = cause;
+    }
+    expect(caught).toBe(error);
   });
 
-  it("preserves successful values", async () => {
+  it("returns synchronous values directly", () => {
     const value = { ok: true };
-    await expect(authErrorHandler()({} as never, () => value)).resolves.toBe(
-      value,
-    );
+    expect(authErrorHandler()({} as never, () => value)).toBe(value);
   });
 
   it("covers auth handlers and direct Auth API calls in consumer RPCs", async () => {
     const auth = {
       signIn: {
-        email: vi.fn().mockRejectedValue(failure()),
+        email: vi.fn().mockImplementation(() => {
+          throw failure();
+        }),
         appsScript: vi.fn(),
       },
       signUp: { email: vi.fn(), appsScript: vi.fn() },
@@ -87,9 +91,7 @@ describe("authErrorHandler", () => {
   it("exposes unauthenticated and forbidden failures from middleware", async () => {
     const unauthenticated = new AppsScript()
       .use(authErrorHandler())
-      .use(
-        authentication({ session: { get: vi.fn().mockResolvedValue(null) } }),
-      )
+      .use(authentication({ session: { get: vi.fn().mockReturnValue(null) } }))
       .call("privateRpc", () => true);
     await expect(unauthenticated.dispatch("privateRpc")).rejects.toThrow(
       '"code":"UNAUTHORIZED"',
@@ -98,11 +100,11 @@ describe("authErrorHandler", () => {
       .use(authErrorHandler())
       .use(
         authentication({
-          session: { get: vi.fn().mockResolvedValue({ userId: "user-1" }) },
+          session: { get: vi.fn().mockReturnValue({ userId: "user-1" }) },
         }),
       )
       .use(
-        authorization({ can: async () => false }, {
+        authorization({ can: () => false }, {
           project: ["read"],
         } as const),
       )

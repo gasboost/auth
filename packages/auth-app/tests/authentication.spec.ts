@@ -33,7 +33,7 @@ const session = {
 
 describe("authentication", () => {
   it("metadataのtokenでsessionを検証し業務inputを変更せずstateへ設定する", async () => {
-    const get = vi.fn().mockResolvedValue(session);
+    const get = vi.fn().mockReturnValue(session);
     const app = new AppsScript()
       .use(authErrorHandler())
       .use(authentication(createAuth(get)))
@@ -58,7 +58,7 @@ describe("authentication", () => {
   });
 
   it("有効なmetadataがあればinputなしRPCも認証できる", async () => {
-    const get = vi.fn().mockResolvedValue(session);
+    const get = vi.fn().mockReturnValue(session);
     const app = new AppsScript()
       .use(authErrorHandler())
       .use(authentication(createAuth(get)))
@@ -78,7 +78,7 @@ describe("authentication", () => {
   });
 
   it("業務inputのtokenや別namespaceを認証に使わない", async () => {
-    const get = vi.fn().mockResolvedValue(session);
+    const get = vi.fn().mockReturnValue(session);
     const input = { token: "business-token" };
     const app = new AppsScript()
       .use(authErrorHandler())
@@ -146,7 +146,7 @@ describe("authentication", () => {
   });
 
   it("存在しない / 期限切れsessionはUnauthorizedにしhandlerを呼ばない", async () => {
-    const get = vi.fn().mockResolvedValue(null);
+    const get = vi.fn().mockReturnValue(null);
     const handler = vi.fn();
     const app = new AppsScript()
       .use(authErrorHandler())
@@ -163,7 +163,9 @@ describe("authentication", () => {
 
   it("session serviceの内部エラーはRPC境界で正規化する", async () => {
     const error = new Error("Storage unavailable");
-    const get = vi.fn().mockRejectedValue(error);
+    const get = vi.fn().mockImplementation(() => {
+      throw error;
+    });
     const app = new AppsScript()
       .use(authErrorHandler())
       .use(authentication(createAuth(get)))

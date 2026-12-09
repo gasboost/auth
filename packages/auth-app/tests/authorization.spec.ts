@@ -1,41 +1,89 @@
 import { authErrorHandler } from "../src/authErrorHandler";
 import { AUTH_METADATA_KEY } from "@gasboost/auth-client/metadata";
 
-import { AppsScript } from "@gasboost/app";
+import {
+  AppsScript,
+  type AppsScriptContext,
+  type AppsScriptMiddleware,
+} from "@gasboost/app";
 import { describe, expect, it, vi } from "vitest";
+import { publicApiFixture } from "../../auth-core/tests/helpers/publicApi";
 
 import { authentication, authorization } from "../src";
-import type { AuthSession } from "../src/AuthState";
+import type { AuthSession, AuthState } from "../src/AuthState";
 
 function createAuthentication(session: AuthSession | null) {
   return authentication({
     session: {
-      get: vi.fn().mockResolvedValue(session),
+      get: vi.fn().mockReturnValue(session),
     },
-  } as never);
+  });
 }
 
 describe("authorization", () => {
   it.each(["get", "post"] as const)(
-    "%s invocationはauthorization serviceを呼ばず通過する",
-    async (invocationType) => {
+    "rejects an unauthenticated %s invocation before checking permissions",
+    (method) => {
       const can = vi.fn();
-      const output = {} as GoogleAppsScript.Content.TextOutput;
+      const handler = vi.fn();
       const app = new AppsScript()
         .use(authErrorHandler())
+        // RPC authentication has no credentials to read from an HTTP invocation.
         .use(createAuthentication(null))
-        .use(
-          authorization({ can }, {
-            project: ["read"],
-          } as const),
-        );
+        .use(authorization({ can }, { project: ["read"] } as const));
 
-      const response = await (invocationType === "get"
-        ? app.get(() => output).callGet({} as never)
-        : app.post(() => output).callPost({} as never));
-
-      expect(response).toBe(output);
+      app[method](handler);
+      expect(() =>
+        method === "get" ? app.callGet({} as never) : app.callPost({} as never),
+      ).toThrow(expect.objectContaining({ code: "UNAUTHORIZED" }));
       expect(can).not.toHaveBeenCalled();
+      expect(handler).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([true, false])(
+    "checks permissions synchronously on POST for a subject set by HTTP authentication (allowed: %s)",
+    (allowed) => {
+      const { auth } = publicApiFixture();
+      const { session } = auth.signUp.appsScript({ name: "Taro" });
+      const authenticateHttp: AppsScriptMiddleware<
+        Record<never, never>,
+        AuthState
+      > = (context, next) => {
+        const validated = auth.session.get(session.id);
+        if (!validated) throw new Error("Expected a valid test session");
+        context.state.set("session", validated);
+        return next();
+      };
+      const can = vi.fn(() => allowed);
+      const requirement = { project: ["read"] } as const;
+      const output = {} as GoogleAppsScript.Content.TextOutput;
+      const handler = vi.fn(
+        (
+          _request: unknown,
+          context: AppsScriptContext<AuthState, AuthState>,
+        ) => {
+          const { id } = context.state.get("session");
+          expect(auth.session.getWithUser(id)?.user.name).toBe("Taro");
+          return output;
+        },
+      );
+      const app = new AppsScript()
+        .use(authErrorHandler())
+        .use(authenticateHttp)
+        .post(handler, [authorization({ can }, requirement)]);
+
+      const callPost = () => app.callPost({} as never);
+      if (allowed) {
+        expect(callPost()).toBe(output);
+        expect(handler).toHaveBeenCalledOnce();
+      } else {
+        expect(callPost).toThrow(
+          expect.objectContaining({ code: "FORBIDDEN" }),
+        );
+        expect(handler).not.toHaveBeenCalled();
+      }
+      expect(can).toHaveBeenCalledExactlyOnceWith(session.userId, requirement);
     },
   );
 
@@ -45,9 +93,8 @@ describe("authorization", () => {
       userId: "user-1",
       createdAt: new Date("2026-01-01T00:00:00.000Z"),
       expiresAt: new Date("2027-01-01T00:00:00.000Z"),
-      isExpired: vi.fn(),
     };
-    const can = vi.fn().mockResolvedValue(true);
+    const can = vi.fn().mockReturnValue(true);
     const requirement = {
       project: ["update"],
     } as const;
@@ -87,7 +134,6 @@ describe("authorization", () => {
       userId: "user-1",
       createdAt: new Date("2026-01-01T00:00:00.000Z"),
       expiresAt: new Date("2027-01-01T00:00:00.000Z"),
-      isExpired: vi.fn(),
     };
 
     const app = new AppsScript()
@@ -96,7 +142,7 @@ describe("authorization", () => {
       .use(
         authorization(
           {
-            can: vi.fn().mockResolvedValue(false),
+            can: vi.fn().mockReturnValue(false),
           },
           {
             project: ["delete"],

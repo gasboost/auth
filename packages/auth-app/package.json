@@ -1,6 +1,6 @@
 {
   "name": "@gasboost/auth-app",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Authentication middleware adapter for @gasboost/auth and @gasboost/app.",
   "keywords": [
     "google-apps-script",
@@ -40,7 +40,7 @@
   },
   "peerDependencies": {
     "@gasboost/app": "^5.5.0",
-    "@gasboost/auth": "^0.12.0 || ^0.13.0"
+    "@gasboost/auth": "^0.14.0"
   },
   "devDependencies": {
     "@gasboost/app": "^5.5.0",

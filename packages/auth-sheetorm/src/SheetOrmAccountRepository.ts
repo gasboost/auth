@@ -25,7 +25,7 @@ export class SheetOrmAccountRepository<
     public readonly schema: SheetOrmAuthSchema<T, U, A, R>,
   ) {}
 
-  public async create(account: Account): Promise<Account> {
+  public create(account: Account): Account {
     const fields = this.schema.account.fields;
     const userFields = this.schema.user.fields;
     const record = this.db
@@ -65,10 +65,10 @@ export class SheetOrmAccountRepository<
     return account;
   }
 
-  public async findByIdentity(
+  public findByIdentity(
     provider: AuthPattern,
     identifier: string,
-  ): Promise<Account | null> {
+  ): Account | null {
     const fields = this.schema.account.fields;
 
     const query = this.db

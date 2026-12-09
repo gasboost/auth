@@ -23,34 +23,34 @@ export class AppsScriptAuthSession<TData = never> {
     this.userData = userData;
   }
 
-  public async get(sessionId: SessionId): Promise<SessionDTO | null> {
-    const session = await this.sessionStorage.get(sessionId);
+  public get(sessionId: SessionId): SessionDTO | null {
+    const session = this.sessionStorage.get(sessionId);
     if (session && session.isExpired(new Date())) {
-      await this.sessionStorage.delete(session.id);
+      this.sessionStorage.delete(session.id);
       return null;
     }
     return session ? new SessionDTO(session) : null;
   }
 
   /** RPC response: retain the existing session fields and add the current user. */
-  public async getWithUser(
+  public getWithUser(
     sessionId: SessionId,
-  ): Promise<(SessionDTO & { readonly user: UserDTO<TData> }) | null> {
-    const session = await this.get(sessionId);
+  ): (SessionDTO & { readonly user: UserDTO<TData> }) | null {
+    const session = this.get(sessionId);
     if (!session) return null;
     if (!this.repository) throw new Error("User repository is required");
-    const user = await this.repository.user.find(session.userId);
+    const user = this.repository.user.find(session.userId);
     if (!user) return null;
     return {
       id: session.id,
       userId: session.userId,
       createdAt: session.createdAt,
       expiresAt: session.expiresAt,
-      user: new UserDTO<TData>(await resolveUser(user, this.userData)),
+      user: new UserDTO<TData>(resolveUser(user, this.userData)),
     };
   }
 
-  public async cleanup() {
-    await this.sessionStorage.cleanupExpired();
+  public cleanup() {
+    this.sessionStorage.cleanupExpired();
   }
 }

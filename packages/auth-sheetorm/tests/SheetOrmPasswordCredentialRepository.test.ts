@@ -57,7 +57,7 @@ function createAccount(passwordHash = "old-password-hash"): Account {
   });
 }
 
-async function seedAccount({
+function seedAccount({
   db,
   account,
 }: {
@@ -80,12 +80,12 @@ async function seedAccount({
 }
 
 describe("SheetOrmPasswordCredentialRepository", () => {
-  it("PasswordCredentialを保存できる", async () => {
+  it("PasswordCredentialを保存できる", () => {
     const { db, repository, utilities } = createRepository();
 
     const account = createAccount();
 
-    await seedAccount({
+    seedAccount({
       db,
       account,
     });
@@ -96,7 +96,7 @@ describe("SheetOrmPasswordCredentialRepository", () => {
       expiresAt: new Date("2026-09-10T12:00:00+09:00"),
     });
 
-    await repository.passwordCredential.save(credential);
+    repository.passwordCredential.save(credential);
 
     const resets = db.table("passwordReset").find();
 
@@ -111,12 +111,12 @@ describe("SheetOrmPasswordCredentialRepository", () => {
     });
   });
 
-  it("tokenHashからPasswordCredentialを復元できる", async () => {
+  it("tokenHashからPasswordCredentialを復元できる", () => {
     const { db, repository, utilities } = createRepository();
 
     const account = createAccount();
 
-    await seedAccount({
+    seedAccount({
       db,
       account,
     });
@@ -127,13 +127,13 @@ describe("SheetOrmPasswordCredentialRepository", () => {
       expiresAt: new Date("2026-09-10T12:00:00+09:00"),
     });
 
-    await repository.passwordCredential.save(credential);
+    repository.passwordCredential.save(credential);
 
     if (credential.reset === null) {
       throw new Error("Expected PasswordReset");
     }
 
-    const result = await repository.passwordCredential.findByResetTokenHash(
+    const result = repository.passwordCredential.findByResetTokenHash(
       credential.reset.tokenHash,
     );
 
@@ -160,20 +160,20 @@ describe("SheetOrmPasswordCredentialRepository", () => {
     expect(result.reset?.verify(token, utilities)).toBe(true);
   });
 
-  it("tokenHashが存在しない場合はnullを返す", async () => {
+  it("tokenHashが存在しない場合はnullを返す", () => {
     const { repository } = createRepository();
 
-    await expect(
+    expect(
       repository.passwordCredential.findByResetTokenHash("not-found"),
-    ).resolves.toBeNull();
+    ).toBeNull();
   });
 
-  it("PasswordCredential保存時にpasswordHashを更新できる", async () => {
+  it("PasswordCredential保存時にpasswordHashを更新できる", () => {
     const { db, repository, utilities } = createRepository();
 
     const account = createAccount();
 
-    await seedAccount({
+    seedAccount({
       db,
       account,
     });
@@ -184,7 +184,7 @@ describe("SheetOrmPasswordCredentialRepository", () => {
       expiresAt: new Date("2026-09-10T12:00:00+09:00"),
     });
 
-    await repository.passwordCredential.save(credential);
+    repository.passwordCredential.save(credential);
 
     const updatedCredential = credential.resetPassword({
       token,
@@ -195,19 +195,19 @@ describe("SheetOrmPasswordCredentialRepository", () => {
       now: new Date("2026-09-10T11:00:00+09:00"),
     });
 
-    await repository.passwordCredential.save(updatedCredential);
+    repository.passwordCredential.save(updatedCredential);
 
     const [accountRecord] = db.table("account").find();
 
     expect(accountRecord.passwordHash).toBe("new-password-hash");
   });
 
-  it("PasswordCredential保存時にPasswordResetを無効化できる", async () => {
+  it("PasswordCredential保存時にPasswordResetを無効化できる", () => {
     const { db, repository, utilities } = createRepository();
 
     const account = createAccount();
 
-    await seedAccount({
+    seedAccount({
       db,
       account,
     });
@@ -218,7 +218,7 @@ describe("SheetOrmPasswordCredentialRepository", () => {
       expiresAt: new Date("2026-09-10T12:00:00+09:00"),
     });
 
-    await repository.passwordCredential.save(credential);
+    repository.passwordCredential.save(credential);
 
     const updatedCredential = credential.resetPassword({
       token,
@@ -229,7 +229,7 @@ describe("SheetOrmPasswordCredentialRepository", () => {
       now: new Date("2026-09-10T11:00:00+09:00"),
     });
 
-    await repository.passwordCredential.save(updatedCredential);
+    repository.passwordCredential.save(updatedCredential);
 
     const resets = db.table("passwordReset").find();
 
@@ -237,12 +237,12 @@ describe("SheetOrmPasswordCredentialRepository", () => {
     expect(resets[0].enabled).toBe(false);
   });
 
-  it("password更新とPasswordReset無効化を同時に保存できる", async () => {
+  it("password更新とPasswordReset無効化を同時に保存できる", () => {
     const { db, repository, utilities } = createRepository();
 
     const account = createAccount();
 
-    await seedAccount({
+    seedAccount({
       db,
       account,
     });
@@ -253,7 +253,7 @@ describe("SheetOrmPasswordCredentialRepository", () => {
       expiresAt: new Date("2026-09-10T12:00:00+09:00"),
     });
 
-    await repository.passwordCredential.save(credential);
+    repository.passwordCredential.save(credential);
 
     const updatedCredential = credential.resetPassword({
       token,
@@ -264,7 +264,7 @@ describe("SheetOrmPasswordCredentialRepository", () => {
       now: new Date("2026-09-10T11:00:00+09:00"),
     });
 
-    await repository.passwordCredential.save(updatedCredential);
+    repository.passwordCredential.save(updatedCredential);
 
     const [accountRecord] = db.table("account").find();
 
@@ -275,12 +275,12 @@ describe("SheetOrmPasswordCredentialRepository", () => {
     expect(resetRecord.enabled).toBe(false);
   });
 
-  it("AccountとPasswordResetを同一transaction内で保存する", async () => {
+  it("AccountとPasswordResetを同一transaction内で保存する", () => {
     const { db, repository, utilities } = createRepository();
 
     const account = createAccount();
 
-    await seedAccount({
+    seedAccount({
       db,
       account,
     });
@@ -324,19 +324,19 @@ describe("SheetOrmPasswordCredentialRepository", () => {
       return originalUpsert(records);
     });
 
-    await repository.passwordCredential.save(credential);
+    repository.passwordCredential.save(credential);
 
     expect(db.transaction).toHaveBeenCalledTimes(1);
 
     expect(writeStates).toEqual([true, true]);
   });
 
-  it("保存後に再取得すると更新後のAggregateを復元できる", async () => {
+  it("保存後に再取得すると更新後のAggregateを復元できる", () => {
     const { db, repository, utilities } = createRepository();
 
     const account = createAccount();
 
-    await seedAccount({
+    seedAccount({
       db,
       account,
     });
@@ -347,7 +347,7 @@ describe("SheetOrmPasswordCredentialRepository", () => {
       expiresAt: new Date("2026-09-10T12:00:00+09:00"),
     });
 
-    await repository.passwordCredential.save(credential);
+    repository.passwordCredential.save(credential);
 
     const updatedCredential = credential.resetPassword({
       token,
@@ -358,13 +358,13 @@ describe("SheetOrmPasswordCredentialRepository", () => {
       now: new Date("2026-09-10T11:00:00+09:00"),
     });
 
-    await repository.passwordCredential.save(updatedCredential);
+    repository.passwordCredential.save(updatedCredential);
 
     if (updatedCredential.reset === null) {
       throw new Error("Expected PasswordReset");
     }
 
-    const restored = await repository.passwordCredential.findByResetTokenHash(
+    const restored = repository.passwordCredential.findByResetTokenHash(
       updatedCredential.reset.tokenHash,
     );
 
@@ -379,7 +379,7 @@ describe("SheetOrmPasswordCredentialRepository", () => {
     expect(restored.account.identity.password.value).toBe("new-password-hash");
   });
 
-  it("EmailPasswordIdentity以外は保存を拒否する", async () => {
+  it("EmailPasswordIdentity以外は保存を拒否する", () => {
     const { repository } = createRepository();
 
     const credential = new PasswordCredential({
@@ -400,16 +400,16 @@ describe("SheetOrmPasswordCredentialRepository", () => {
       }),
     });
 
-    await expect(
-      repository.passwordCredential.save(credential),
-    ).rejects.toThrow("Invalid account identity");
+    expect(() => repository.passwordCredential.save(credential)).toThrow(
+      "Invalid account identity",
+    );
   });
 });
 
-it("reissued reset links invalidate previous links for the same account", async () => {
+it("reissued reset links invalidate previous links for the same account", () => {
   const { db, repository, utilities } = createRepository();
   const account = createAccount();
-  await seedAccount({ db, account });
+  seedAccount({ db, account });
   const first = PasswordCredential.generate({
     account,
     utilities,
@@ -420,13 +420,13 @@ it("reissued reset links invalidate previous links for the same account", async 
     utilities,
     expiresAt: new Date(Date.now() + 60000),
   });
-  await repository.passwordCredential.save(first.credential);
-  await repository.passwordCredential.save(second.credential);
-  const old = await repository.passwordCredential.findByResetTokenHash(
+  repository.passwordCredential.save(first.credential);
+  repository.passwordCredential.save(second.credential);
+  const old = repository.passwordCredential.findByResetTokenHash(
     first.credential.reset!.tokenHash,
   );
   expect(old?.reset?.enabled).toBe(false);
-  const current = await repository.passwordCredential.findByResetTokenHash(
+  const current = repository.passwordCredential.findByResetTokenHash(
     second.credential.reset!.tokenHash,
   );
   expect(current?.reset?.enabled).toBe(true);

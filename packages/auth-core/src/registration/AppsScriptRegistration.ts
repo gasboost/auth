@@ -16,11 +16,11 @@ export class AppsScriptRegistration implements Registration<AppsScriptRegistrati
     private readonly utilities: GoogleAppsScript.Utilities.Utilities,
     private readonly repository: AppsScriptAuthRepository,
   ) {}
-  async register(input: AppsScriptRegistrationInput): Promise<User> {
+  register(input: AppsScriptRegistrationInput): User {
     const email = input.email;
     if (!email?.trim()) throw new Error("Email is required");
 
-    const existingAccount = await this.repository.account.findByIdentity(
+    const existingAccount = this.repository.account.findByIdentity(
       authPattern.appsScript,
       email,
     );
@@ -54,7 +54,7 @@ export class AppsScriptRegistration implements Registration<AppsScriptRegistrati
     });
 
     // 永続化
-    await this.repository.user.create(user);
+    this.repository.user.create(user);
 
     // User返却
     return user;

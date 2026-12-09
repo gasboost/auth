@@ -6,7 +6,7 @@ import type { Registration } from "../../src/registration/Registration";
 import type { AppsScriptSessionStorage } from "../../src/storage/AppsScriptSessionStorage";
 
 describe("SignUp", () => {
-  it("登録したUserでSessionを作成して保存する", async () => {
+  it("登録したUserでSessionを作成して保存する", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-09-09T00:00:00.000Z"));
 
@@ -17,7 +17,7 @@ describe("SignUp", () => {
     });
 
     const registration = {
-      register: vi.fn().mockResolvedValue(user),
+      register: vi.fn().mockReturnValue(user),
     } satisfies Registration<{
       name: string;
     }>;
@@ -44,7 +44,7 @@ describe("SignUp", () => {
       name: "Taro",
     };
 
-    const result = await signUp.execute(input);
+    const result = signUp.execute(input);
 
     expect(registration.register).toHaveBeenCalledWith(input);
 
@@ -65,9 +65,11 @@ describe("SignUp", () => {
     vi.useRealTimers();
   });
 
-  it("登録に失敗した場合はSessionを保存しない", async () => {
+  it("登録に失敗した場合はSessionを保存しない", () => {
     const registration = {
-      register: vi.fn().mockRejectedValue(new Error("Registration failed")),
+      register: vi.fn().mockImplementation(() => {
+        throw new Error("Registration failed");
+      }),
     } satisfies Registration<unknown>;
 
     const sessionStorage = {
@@ -86,12 +88,12 @@ describe("SignUp", () => {
       expiresIn: 1000,
     });
 
-    await expect(signUp.execute({})).rejects.toThrow("Registration failed");
+    expect(() => signUp.execute({})).toThrow("Registration failed");
 
     expect(sessionStorage.save).not.toHaveBeenCalled();
   });
 
-  it("Session保存に失敗した場合はそのエラーを伝播する", async () => {
+  it("Session保存に失敗した場合はそのエラーを伝播する", () => {
     const user = new User({
       id: "user-1",
       name: "Taro",
@@ -99,11 +101,13 @@ describe("SignUp", () => {
     });
 
     const registration = {
-      register: vi.fn().mockResolvedValue(user),
+      register: vi.fn().mockReturnValue(user),
     } satisfies Registration<unknown>;
 
     const sessionStorage = {
-      save: vi.fn().mockRejectedValue(new Error("Storage failed")),
+      save: vi.fn().mockImplementation(() => {
+        throw new Error("Storage failed");
+      }),
       get: vi.fn(),
       delete: vi.fn(),
       cleanupExpired: vi.fn(),
@@ -118,23 +122,25 @@ describe("SignUp", () => {
       expiresIn: 1000,
     });
 
-    await expect(signUp.execute({})).rejects.toThrow("Storage failed");
+    expect(() => signUp.execute({})).toThrow("Storage failed");
   });
   it.each([false, true])(
     "preserves hook errors and rolls back only the session (delete fails: %s)",
-    async (deleteFails) => {
+    (deleteFails) => {
       const error = new Error("Hook failed");
       const user = new User({ id: "user-1", name: "Taro", accounts: [] });
-      const registration = { register: vi.fn().mockResolvedValue(user) };
+      const registration = { register: vi.fn().mockReturnValue(user) };
       const sessionStorage = {
         save: vi.fn(),
         get: vi.fn(),
         cleanupExpired: vi.fn(),
         delete: deleteFails
-          ? vi.fn().mockRejectedValue(new Error("Delete failed"))
+          ? vi.fn().mockImplementation(() => {
+              throw new Error("Delete failed");
+            })
           : vi.fn(),
       };
-      const afterSignIn = vi.fn(async () => {
+      const afterSignIn = vi.fn(() => {
         throw error;
       });
       const signUp = new SignUp({
@@ -146,7 +152,13 @@ describe("SignUp", () => {
           getUuid: () => "session-1",
         } as GoogleAppsScript.Utilities.Utilities,
       });
-      await expect(signUp.execute({})).rejects.toBe(error);
+      let caught: unknown;
+      try {
+        signUp.execute({});
+      } catch (cause) {
+        caught = cause;
+      }
+      expect(caught).toBe(error);
       expect(afterSignIn).toHaveBeenCalledOnce();
       expect(afterSignIn).toHaveBeenCalledWith({
         user,

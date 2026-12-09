@@ -71,12 +71,12 @@ function createUser() {
 
 describe("SheetOrmAuthRepository", () => {
   describe("user.create", () => {
-    it("UserとAccountを保存できる", async () => {
+    it("UserとAccountを保存できる", () => {
       const { db, repository } = createRepository();
 
       const user = createUser();
 
-      const result = await repository.user.create(user);
+      const result = repository.user.create(user);
 
       expect(result).toBe(user);
 
@@ -94,10 +94,10 @@ describe("SheetOrmAuthRepository", () => {
       expect(accounts).toHaveLength(2);
     });
 
-    it("emailPassword AccountではpasswordHashを保存する", async () => {
+    it("emailPassword AccountではpasswordHashを保存する", () => {
       const { db, repository } = createRepository();
 
-      await repository.user.create(createUser());
+      repository.user.create(createUser());
 
       const accounts = db.table("account").find();
 
@@ -114,10 +114,10 @@ describe("SheetOrmAuthRepository", () => {
       });
     });
 
-    it("Apps Script AccountではpasswordHashをnullで保存する", async () => {
+    it("Apps Script AccountではpasswordHashをnullで保存する", () => {
       const { db, repository } = createRepository();
 
-      await repository.user.create(createUser());
+      repository.user.create(createUser());
 
       const accounts = db.table("account").find();
 
@@ -134,12 +134,12 @@ describe("SheetOrmAuthRepository", () => {
   });
 
   describe("user.find", () => {
-    it("Userと複数Accountを復元できる", async () => {
+    it("Userと複数Accountを復元できる", () => {
       const { repository } = createRepository();
 
-      await repository.user.create(createUser());
+      repository.user.create(createUser());
 
-      const user = await repository.user.find("user-1");
+      const user = repository.user.find("user-1");
 
       expect(user).not.toBeNull();
 
@@ -160,20 +160,20 @@ describe("SheetOrmAuthRepository", () => {
       expect(appsScriptAccount?.identity).toBeInstanceOf(AppsScriptIdentity);
     });
 
-    it("Userが存在しない場合はnullを返す", async () => {
+    it("Userが存在しない場合はnullを返す", () => {
       const { repository } = createRepository();
 
-      await expect(repository.user.find("not-found")).resolves.toBeNull();
+      expect(repository.user.find("not-found")).toBeNull();
     });
   });
 
   describe("account.findByIdentity", () => {
-    it("emailPassword Accountをidentityから取得できる", async () => {
+    it("emailPassword Accountをidentityから取得できる", () => {
       const { repository } = createRepository();
 
-      await repository.user.create(createUser());
+      repository.user.create(createUser());
 
-      const account = await repository.account.findByIdentity(
+      const account = repository.account.findByIdentity(
         authPattern.emailPassword,
         "taro@example.com",
       );
@@ -195,12 +195,12 @@ describe("SheetOrmAuthRepository", () => {
       expect(identity.password.value).toBe("hashed-password");
     });
 
-    it("Apps Script Accountをidentityから取得できる", async () => {
+    it("Apps Script Accountをidentityから取得できる", () => {
       const { repository } = createRepository();
 
-      await repository.user.create(createUser());
+      repository.user.create(createUser());
 
-      const account = await repository.account.findByIdentity(
+      const account = repository.account.findByIdentity(
         authPattern.appsScript,
         "taro@example.com",
       );
@@ -214,24 +214,24 @@ describe("SheetOrmAuthRepository", () => {
       expect(account?.identity.accountId).toBe("taro@example.com");
     });
 
-    it("identityが存在しない場合はnullを返す", async () => {
+    it("identityが存在しない場合はnullを返す", () => {
       const { repository } = createRepository();
 
-      await expect(
+      expect(
         repository.account.findByIdentity(
           authPattern.emailPassword,
           "nobody@example.com",
         ),
-      ).resolves.toBeNull();
+      ).toBeNull();
     });
 
-    it("UserとAccountを同一transaction内で保存する", async () => {
+    it("UserとAccountを同一transaction内で保存する", () => {
       const { db, repository } = createRepository();
 
       const transactionSpy = vi.spyOn(db, "transaction");
       const createSpy = vi.spyOn(db, "create");
 
-      await repository.user.create(createUser());
+      repository.user.create(createUser());
 
       expect(transactionSpy).toHaveBeenCalledTimes(1);
       expect(createSpy).toHaveBeenCalledTimes(2);
@@ -261,14 +261,14 @@ describe("account.create", () => {
       identity: new AppsScriptIdentity({ googleAccountAddress: email }),
     });
   }
-  it("adds to an existing user and preserves its original name and credential", async () => {
+  it("adds to an existing user and preserves its original name and credential", () => {
     const { repository, db } = createRepository();
     const original = createUser();
     original.accounts.splice(1);
-    await repository.user.create(original);
+    repository.user.create(original);
     const added = gasAccount();
-    expect(await repository.account.create(added)).toBe(added);
-    const stored = await repository.user.find(original.id);
+    expect(repository.account.create(added)).toBe(added);
+    const stored = repository.user.find(original.id);
     expect(stored?.name).toBe(original.name);
     expect(stored?.accounts).toHaveLength(2);
     expect(stored?.account(authPattern.emailPassword)).toEqual(
@@ -276,48 +276,48 @@ describe("account.create", () => {
     );
     expect(db.table("user").find()).toHaveLength(1);
   });
-  it("rejects missing users without writing", async () => {
+  it("rejects missing users without writing", () => {
     const { repository, db } = createRepository();
-    await expect(repository.account.create(gasAccount())).rejects.toThrow(
+    expect(() => repository.account.create(gasAccount())).toThrow(
       "User not found",
     );
     expect(db.table("account").find()).toEqual([]);
   });
-  it("rejects identity and provider duplicates, including retry and another user", async () => {
+  it("rejects identity and provider duplicates, including retry and another user", () => {
     const { repository, db } = createRepository();
-    await repository.user.create(createUser());
-    await repository.user.create(
+    repository.user.create(createUser());
+    repository.user.create(
       new User({ id: "other", name: "Other", accounts: [] }),
     );
     const before = db.table("account").find();
-    await expect(
+    expect(() =>
       repository.account.create(gasAccount("other", "taro@example.com")),
-    ).rejects.toThrow("already registered");
-    await expect(repository.account.create(gasAccount())).rejects.toThrow(
+    ).toThrow("already registered");
+    expect(() => repository.account.create(gasAccount())).toThrow(
       "already has an account",
     );
-    await expect(
+    expect(() =>
       repository.account.create(gasAccount("user-1", "taro@example.com")),
-    ).rejects.toThrow("already registered");
+    ).toThrow("already registered");
     expect(db.table("account").find()).toEqual(before);
   });
-  it("rejects account ID reuse even with a different provider and user", async () => {
+  it("rejects account ID reuse even with a different provider and user", () => {
     const { repository, db } = createRepository();
-    await repository.user.create(createUser());
-    await repository.user.create(
+    repository.user.create(createUser());
+    repository.user.create(
       new User({ id: "other", name: "Other", accounts: [] }),
     );
-    await expect(
+    expect(() =>
       repository.account.create(
         gasAccount("other", "different@example.com", "account-email"),
       ),
-    ).rejects.toThrow("Account ID");
+    ).toThrow("Account ID");
     expect(db.table("account").find()).toHaveLength(2);
   });
-  it("registration checks collisions in the transaction before creating a user", async () => {
+  it("registration checks collisions in the transaction before creating a user", () => {
     const { repository, db } = createRepository();
-    await repository.user.create(createUser());
-    await expect(
+    repository.user.create(createUser());
+    expect(() =>
       repository.user.create(
         new User({
           id: "other",
@@ -325,16 +325,16 @@ describe("account.create", () => {
           accounts: [gasAccount("other", "taro@example.com")],
         }),
       ),
-    ).rejects.toThrow("already registered");
+    ).toThrow("already registered");
     expect(db.table("user").find()).toHaveLength(1);
     expect(db.table("account").find()).toHaveLength(2);
   });
-  it("equal emails across providers remain separate users until explicit linking", async () => {
+  it("equal emails across providers remain separate users until explicit linking", () => {
     const { repository, db } = createRepository();
     const original = createUser();
     original.accounts.splice(1);
-    await repository.user.create(original);
-    await repository.user.create(
+    repository.user.create(original);
+    repository.user.create(
       new User({
         id: "other",
         name: "Other",
@@ -343,19 +343,15 @@ describe("account.create", () => {
     );
     expect(db.table("user").find()).toHaveLength(2);
     expect(
-      (
-        await repository.account.findByIdentity(
-          authPattern.emailPassword,
-          "taro@example.com",
-        )
+      repository.account.findByIdentity(
+        authPattern.emailPassword,
+        "taro@example.com",
       )?.userId,
     ).toBe("user-1");
     expect(
-      (
-        await repository.account.findByIdentity(
-          authPattern.appsScript,
-          "taro@example.com",
-        )
+      repository.account.findByIdentity(
+        authPattern.appsScript,
+        "taro@example.com",
       )?.userId,
     ).toBe("other");
   });

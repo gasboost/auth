@@ -26,8 +26,8 @@ const auth = new AppsScriptAuth({
   },
 });
 
-async function withHooks() {
-  const result = await auth.signIn.email({
+function withHooks() {
+  const result = auth.signIn.email({
     email: "user@example.com",
     password: "password",
   });
@@ -53,8 +53,8 @@ const authWithoutHooks = new AppsScriptAuth({
   },
 });
 
-async function withoutHooks() {
-  const result = await authWithoutHooks.signIn.email({
+function withoutHooks() {
+  const result = authWithoutHooks.signIn.email({
     email: "user@example.com",
     password: "password",
   });
@@ -62,7 +62,7 @@ async function withoutHooks() {
   void result.user;
   void result.session;
 
-  const signup = await authWithoutHooks.signUp.appsScript({ name: "Taro" });
+  const signup = authWithoutHooks.signUp.appsScript({ name: "Taro" });
   // @ts-expect-error signup has no hooks when none are configured
   void signup.hooks;
 
@@ -75,14 +75,14 @@ void withoutHooks;
 
 export const hookApp = new AppsScript().calls(handlers(auth));
 export type HookApp = InferAppsScript<typeof hookApp>;
-async function signupHooks() {
+function signupHooks() {
   const rpc = handlers(auth);
-  const email = await rpc.signUpEmail({
+  const email = rpc.signUpEmail({
     name: "Taro",
     email: "user",
     password: "password",
   });
-  const appsScript = await rpc.signUpAppsScript({ name: "Taro" });
+  const appsScript = rpc.signUpAppsScript({ name: "Taro" });
   const emailToken: string = email.hooks.customToken;
   const appsScriptToken: string = appsScript.hooks.customToken;
   // @ts-expect-error customToken remains string through handlers

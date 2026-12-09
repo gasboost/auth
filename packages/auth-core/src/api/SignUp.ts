@@ -44,9 +44,9 @@ export class SignUp<T, THookResult = undefined, TData = never> {
     this.userData = userData;
   }
 
-  async execute(input: T): Promise<SignUpResult<THookResult, TData>> {
-    const baseUser = await this.registration.register(input);
-    const user = await resolveUser(baseUser, this.userData);
+  execute(input: T): SignUpResult<THookResult, TData> {
+    const baseUser = this.registration.register(input);
+    const user = resolveUser(baseUser, this.userData);
 
     const now = new Date();
 
@@ -57,7 +57,7 @@ export class SignUp<T, THookResult = undefined, TData = never> {
       expiresAt: new Date(now.getTime() + this.expiresIn),
     });
 
-    await this.sessionStorage.save(session);
+    this.sessionStorage.save(session);
 
     if (!this.afterSignIn) {
       return {
@@ -67,7 +67,7 @@ export class SignUp<T, THookResult = undefined, TData = never> {
     }
 
     try {
-      const hooks = await this.afterSignIn({ user, session });
+      const hooks = this.afterSignIn({ user, session });
       return {
         user: new UserDTO<TData>(user),
         session: new SessionDTO(session),
@@ -75,7 +75,7 @@ export class SignUp<T, THookResult = undefined, TData = never> {
       } as SignUpResult<THookResult, TData>;
     } catch (error) {
       try {
-        await this.sessionStorage.delete(session.id);
+        this.sessionStorage.delete(session.id);
       } catch {
         // Preserve the original hook error. Registration remains intact.
       }

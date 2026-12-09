@@ -69,7 +69,7 @@ const packages = [
     ],
     peers: {
       "@gasboost/app": "^5.5.0",
-      "@gasboost/auth": "^0.12.0 || ^0.13.0",
+      "@gasboost/auth": "^0.14.0",
     },
   },
   {
@@ -77,8 +77,7 @@ const packages = [
     directory: join(rootDirectory, "packages", "auth-sheetorm"),
     exports: ["SheetOrmAuthRepository", "SheetOrmAuthorizationRepository"],
     peers: {
-      "@gasboost/auth":
-        "^0.5.0 || ^0.6.0 || ^0.7.0 || ^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0",
+      "@gasboost/auth": "^0.14.0",
       "@gasboost/sheetorm": "^3.1.0 || ^4.0.0",
     },
   },
@@ -88,7 +87,7 @@ const packages = [
     exports: ["FirebaseAuthHook", "firebaseAuthHandlers"],
     peers: {
       "@gasboost/app": "^5.2.0",
-      "@gasboost/auth-app": "^0.6.0 || ^0.7.0 || ^0.8.0 || ^0.9.0",
+      "@gasboost/auth-app": "^0.10.0",
     },
   },
 ];
@@ -384,7 +383,7 @@ const firebaseHook = new FirebaseAuthHook({
 });
 
 const serverAuth = new AppsScriptAuth({
-  user: { data: async ({ user }) => ({ permissions: ["staff:read"], employeeId: user.id }) },
+  user: { data: ({ user }) => ({ permissions: ["staff:read"], employeeId: user.id }) },
   hooks: { afterSignIn: firebaseHook.afterSignIn },
   appsScript: {
     enabled: true,
@@ -406,10 +405,10 @@ const serverAuth = new AppsScriptAuth({
 });
 
 // Compile registration, account linking, and the unchanged public SignUp contract.
-void serverAuth.registration.appsScript({ name: "Admin", email: "admin@example.com" })
-  .then(user => serverAuth.account.add(user.id, {
-    provider: "emailPassword", email: "admin@example.com", password: "temporary-secret",
-  }));
+const registeredUser = serverAuth.registration.appsScript({ name: "Admin", email: "admin@example.com" });
+serverAuth.account.add(registeredUser.id, {
+  provider: "emailPassword", email: "admin@example.com", password: "temporary-secret",
+});
 void serverAuth.account.add("user-id", { provider: "appsScript", email: "admin@example.com" });
 // @ts-expect-error Registration requires an explicit target email
 void serverAuth.registration.appsScript({ name: "Admin" });
@@ -591,21 +590,21 @@ const utilities = {
   computeDigest: (algorithm, value) => createHash(algorithm).update(value).digest(),
   newBlob: value => ({ getBytes: () => Buffer.from(value, "utf8") }),
 };
-async function main() {
+function main() {
   const password = new Password("パスワード", utilities, "test-pepper", {
     memoryCost: 65536, timeCost: 3,
   });
   const encoded = process.argv[2];
   if (encoded === undefined) {
-    process.stdout.write((await password.hash()).value);
+    process.stdout.write(password.hash().value);
     return;
   }
   const stored = new HashedPassword({ value: encoded });
   assert.match(encoded, /^\\$argon2id\\$v=19\\$m=65536,t=3,p=1\\$/);
-  assert.equal(await stored.verify(new Password("パスワード", utilities, "test-pepper")), true);
-  assert.equal(await stored.verify(new Password("wrong", utilities, "test-pepper")), false);
+  assert.equal(stored.verify(new Password("パスワード", utilities, "test-pepper")), true);
+  assert.equal(stored.verify(new Password("wrong", utilities, "test-pepper")), false);
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+main();
 `,
   );
   const encoded = run("node", [passwordSmoke], { capture: true });

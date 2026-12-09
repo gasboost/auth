@@ -26,6 +26,35 @@ npm:
 npm install @gasboost/auth
 ```
 
+## 0.14 への移行
+
+GAS バックエンドの認証・登録・セッション・アカウント・パスワードリセット・認可 API は、結果を直接返し、失敗時は同期的に例外を投げます。呼び出し側で `await` / `.then()` を外し、失敗は `try/catch` で扱います。
+
+```ts
+try {
+  const result = auth.signIn.email({ email, password });
+  const session = auth.session.getWithUser(result.session.id);
+  return renderSession(session);
+} catch (error) {
+  return renderAuthError(error);
+}
+```
+
+カスタム Repository、Session Storage、`hooks.afterSignIn`、`user.data`、パスワードリセットの `delivery.send` を同期処理に変更してください。書き込みや配送のコールバックが結果を返さない場合、戻り値の型は `undefined` です。`async` を外し、必要に応じて `return undefined` を記述してください。
+
+```ts
+passwordReset: {
+  delivery: {
+    send: ({ email, token, expiresAt }) => {
+      sendResetEmail(email, token, expiresAt);
+      return undefined;
+    },
+  },
+},
+```
+
+利用中のサーバーパッケージは `@gasboost/auth-app@^0.10.0`、`@gasboost/auth-sheetorm@^0.6.0`、`@gasboost/auth-realtime-firebase@^0.5.0` に合わせて更新してください。`@gasboost/auth-client` の呼び出しとブラウザの Firebase SDK は引き続き `await` を使用します。
+
 ## Concepts
 
 認証 Identity と Application User は直接同一視しません。
@@ -68,19 +97,19 @@ import type { AppsScriptAuthRepository } from "@gasboost/auth";
 
 const repository: AppsScriptAuthRepository = {
   account: {
-    async findByIdentity(provider, identifier) {
+    findByIdentity(provider, identifier) {
       // Account を検索
       return null;
     },
   },
 
   user: {
-    async find(id) {
+    find(id) {
       // User を検索
       return null;
     },
 
-    async create(user) {
+    create(user) {
       // User + Account を保存
       return user;
     },
@@ -124,7 +153,7 @@ const authorization = new AppsScriptAuthorization({
 `@gasboost/auth/authorization` は pure な subpath export です。Frontend / shared code では `AuthorizationPolicy` だけを import し、Backend で取得した effective permissions の表示制御に同じ `can()` を使えます。
 
 ```ts
-const permissions = await authorization.resolve(session.userId);
+const permissions = authorization.resolve(session.userId);
 
 authorizationPolicy.can(permissions, {
   project: ["update"],
@@ -214,7 +243,7 @@ session:<sessionId>
 ## Email / Password Sign Up
 
 ```ts
-const { user, session } = await auth.signUp.email({
+const { user, session } = auth.signUp.email({
   name: "Taro",
   email: "user@example.com",
   password: "password",
@@ -240,7 +269,7 @@ Session 発行
 ## Email / Password Sign In
 
 ```ts
-const { user, session } = await auth.signIn.email({
+const { user, session } = auth.signIn.email({
   email: "user@example.com",
   password: "password",
 });
@@ -271,7 +300,7 @@ User と Account を登録するサーバー内部APIです。
 ### Email / Password
 
 ```ts
-const user = await auth.registration.email({
+const user = auth.registration.email({
   name: "Taro",
   email: "taro@example.com",
   password: temporaryPassword,
@@ -281,7 +310,7 @@ const user = await auth.registration.email({
 ### Apps Script
 
 ```ts
-const user = await auth.registration.appsScript({
+const user = auth.registration.appsScript({
   name: "Taro",
   email: "taro@example.com",
 });
@@ -311,7 +340,7 @@ Registrationはメール送信やRole付与を行いません。
 Apps Script 認証では `Session.getActiveUser().getEmail()` を Identity として利用します。
 
 ```ts
-const { user, session } = await auth.signUp.appsScript({
+const { user, session } = auth.signUp.appsScript({
   name: "Taro",
 });
 ```
@@ -321,7 +350,7 @@ Active User の email を取得できない場合は登録できません。
 ## Apps Script Sign In
 
 ```ts
-const { user, session } = await auth.signIn.appsScript({});
+const { user, session } = auth.signIn.appsScript({});
 ```
 
 処理フロー:
@@ -343,7 +372,7 @@ Session 発行
 `@gasboost/auth` は、認証成功後に外部処理を実行するための lifecycle hook を提供します。
 
 現在は `afterSignIn` を利用できます。Sign In と、Session を自動発行する Sign Up の
-email / Apps Script 両経路で、Session 保存後に同じ Hook を1回 await します。
+email / Apps Script 両経路で、Session 保存後に同じ Hook を 1 回実行します。
 
 ```ts
 import { AppsScriptAuth, type EmailPasswordAuthOptions } from "@gasboost/auth";
@@ -391,7 +420,7 @@ hooks: {
 hook の戻り値は Sign In / Sign Up result の `hooks` から取得できます。
 
 ```ts
-const result = await auth.signIn.email({
+const result = auth.signIn.email({
   email: "user@example.com",
   password: "password",
 });
@@ -425,29 +454,10 @@ const auth = new AppsScriptAuth({
   },
 });
 
-const result = await auth.signIn.appsScript({});
+const result = auth.signIn.appsScript({});
 
 result.user;
 result.session;
-```
-
-### Async Hook
-
-`afterSignIn` は async 処理にも対応しています。
-
-```ts
-hooks: {
-  afterSignIn: async ({ user, session }) => {
-    const value = await createExternalCredential({
-      user,
-      session,
-    });
-
-    return {
-      value,
-    };
-  },
-},
 ```
 
 ### Hook Failure
@@ -517,7 +527,7 @@ Firebase Custom Token
 ### Get Session
 
 ```ts
-const session = await auth.session.get(sessionId);
+const session = auth.session.get(sessionId);
 
 if (!session) {
   // Session が存在しない、または期限切れ
@@ -536,7 +546,7 @@ session.expiresAt;
 ### Cleanup Expired Sessions
 
 ```ts
-await auth.session.cleanup();
+auth.session.cleanup();
 ```
 
 `PropertiesService` 使用時は期限切れ Session を削除します。
@@ -546,7 +556,7 @@ await auth.session.cleanup();
 ## Sign Out
 
 ```ts
-await auth.signOut.execute(sessionId);
+auth.signOut.execute(sessionId);
 ```
 
 対象 Session を SessionStorage から削除します。
@@ -733,8 +743,8 @@ MIT
 // 呼び出し元で初期化権限・実行主体を検証した後に実行
 const email = Session.getEffectiveUser().getEmail();
 const user = auth.registration.methods.appsScript
-  ? await auth.registration.appsScript({ name: "システム管理者", email })
-  : await auth.registration.email({
+  ? auth.registration.appsScript({ name: "システム管理者", email })
+  : auth.registration.email({
       name: "システム管理者",
       email,
       password: temporaryPassword,
@@ -744,14 +754,14 @@ if (
   auth.registration.methods.appsScript &&
   auth.registration.methods.emailPassword
 ) {
-  await auth.account.add(user.id, {
+  auth.account.add(user.id, {
     provider: "emailPassword",
     email,
     password: temporaryPassword,
   });
 }
 // Apps Script Account を既存 User に追加する場合:
-// await auth.account.add(userId, { provider: "appsScript", email });
+// auth.account.add(userId, { provider: "appsScript", email });
 ```
 
 メールとパスワードの Account は新しい Account ID を salt としてパスワードをハッシュ化します。
@@ -767,7 +777,7 @@ if (
 旧 PR の EffectiveUser 専用登録経路も提供しません。
 通常の `registration.email()` と公開 SignUp の契約は維持します。
 
-Account 追加には任意の Repository メソッド `account.create(account): Promise<Account>` が必要です。
+Account 追加には任意の Repository メソッド `account.create(account): Account` が必要です。
 未対応の Repository は既存 API を継続利用でき、`account.add` 呼び出し時にエラーになります。
 実装は存在する User への追加だけを許可し、Account ID・Identity・User ごとの同一方式の重複を
 保存と同じ transaction 内で再検証してください。`@gasboost/auth-sheetorm >=0.4.1` が対応します。
@@ -776,7 +786,7 @@ Account 追加には任意の Repository メソッド `account.create(account): 
 
 ## 認証済みユーザーの拡張（0.10.0）
 
-`user.data` に同期・非同期の読み取り処理を指定すると、戻り値の型が推論されます。
+`user.data` に同期の読み取り処理を指定すると、戻り値の型が推論されます。
 認可、従業員、組織、プロフィールなど consumer 固有のサービスを利用できます。
 
 ```ts
@@ -786,15 +796,15 @@ const auth = new AppsScriptAuth({
   session: { storageType: "properties" },
   appsScript: { enabled: true, isSignupEnabled: true },
   user: {
-    data: async ({ user }) => ({
-      permissions: await authorization.resolve(user.id),
+    data: ({ user }) => ({
+      permissions: authorization.resolve(user.id),
     }),
   },
 });
 
-const result = await auth.signIn.appsScript({});
+const result = auth.signIn.appsScript({});
 result.user.data.permissions; // authorization.resolve の戻り値型
-const restored = await auth.session.getWithUser(result.session.id);
+const restored = auth.session.getWithUser(result.session.id);
 restored?.user.data.permissions;
 ```
 

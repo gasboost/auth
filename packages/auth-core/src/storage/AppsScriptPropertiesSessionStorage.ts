@@ -7,14 +7,14 @@ export class AppsScriptPropertiesSessionStorage implements AppsScriptSessionStor
     private readonly storage: GoogleAppsScript.Properties.Properties,
   ) {}
 
-  async save(session: Session): Promise<void> {
+  save(session: Session): undefined {
     this.storage.setProperty(
       `${this.prefix}${session.id}`,
       JSON.stringify(session),
     );
   }
 
-  async get(id: SessionId): Promise<Session | null> {
+  get(id: SessionId): Session | null {
     const value = this.storage.getProperty(`${this.prefix}${id}`);
 
     if (!value) {
@@ -43,11 +43,11 @@ export class AppsScriptPropertiesSessionStorage implements AppsScriptSessionStor
     return session;
   }
 
-  async delete(id: SessionId): Promise<void> {
+  delete(id: SessionId): undefined {
     this.storage.deleteProperty(`${this.prefix}${id}`);
   }
 
-  async cleanupExpired(): Promise<void> {
+  cleanupExpired(): undefined {
     const properties = this.storage.getProperties();
     const now = new Date();
 

@@ -33,12 +33,13 @@ describe("public service DTO boundary", () => {
   for (const provider of ["email", "appsScript"] as const) {
     it.each([true, false])(
       `${provider} signup/signin preserve domains internally (hooks/data: %s)`,
-      async (enabled) => {
+      (enabled) => {
         const { auth, users, hookUsers } = publicApiFixture(enabled, enabled);
-        const signedUp = await auth.signUp[provider](input);
-        const signedIn = await (provider === "email"
-          ? auth.signIn.email(input)
-          : auth.signIn.appsScript({}));
+        const signedUp = auth.signUp[provider](input);
+        const signedIn =
+          provider === "email"
+            ? auth.signIn.email(input)
+            : auth.signIn.appsScript({});
         for (const result of [signedUp, signedIn]) {
           expectPublicUser(result.user, enabled);
           expectPublicSession(result.session);
@@ -47,7 +48,7 @@ describe("public service DTO boundary", () => {
             expect(result.user.data.permissions).toEqual(["read"]);
             expect(result.hooks).toEqual({ customToken: "public-token" });
           } else expect(result).not.toHaveProperty("hooks");
-          const restored = await auth.session.getWithUser(result.session.id);
+          const restored = auth.session.getWithUser(result.session.id);
           expect(restored).not.toBeNull();
           expectPublicUser(restored!.user, enabled);
           expect(Object.keys(restored!).sort()).toEqual([
@@ -57,7 +58,7 @@ describe("public service DTO boundary", () => {
             "user",
             "userId",
           ]);
-          expectPublicSession((await auth.session.get(result.session.id))!);
+          expectPublicSession(auth.session.get(result.session.id)!);
           const json = JSON.stringify({ result, restored });
           expect(json).not.toMatch(
             /accounts|identity|password|private-|futureSecret|hookSecret/,
@@ -70,18 +71,18 @@ describe("public service DTO boundary", () => {
             expect(user.accounts).toHaveLength(1);
           }
         }
-        await auth.signOut.execute(signedIn.session.id);
-        expect(await auth.session.get(signedIn.session.id)).toBeNull();
-        expect(await auth.session.getWithUser(signedIn.session.id)).toBeNull();
+        auth.signOut.execute(signedIn.session.id);
+        expect(auth.session.get(signedIn.session.id)).toBeNull();
+        expect(auth.session.getWithUser(signedIn.session.id)).toBeNull();
       },
     );
 
-    it(`${provider} registration and account linking return safe DTOs`, async () => {
+    it(`${provider} registration and account linking return safe DTOs`, () => {
       const { auth, users, accounts } = publicApiFixture();
-      const user = await auth.registration[provider](input);
+      const user = auth.registration[provider](input);
       expectPublicUser(user, false);
       expect(users.get(user.id)).toBeInstanceOf(User);
-      const account = await auth.account.add(user.id, {
+      const account = auth.account.add(user.id, {
         provider: provider === "email" ? "appsScript" : "emailPassword",
         email: input.email,
         password: input.password,
@@ -107,7 +108,7 @@ describe("public service DTO boundary", () => {
     });
   }
 
-  it("ignores future Session properties and retains domain expiry checks", async () => {
+  it("ignores future Session properties and retains domain expiry checks", () => {
     const session = Object.assign(
       new Session({
         id: "session",
@@ -120,17 +121,17 @@ describe("public service DTO boundary", () => {
     let deleted = false;
     const api = new AppsScriptAuthSession({
       sessionStorage: {
-        save: async () => {},
-        get: async () => session,
-        delete: async () => {
+        save: () => {},
+        get: () => session,
+        delete: () => {
           deleted = true;
         },
-        cleanupExpired: async () => {},
+        cleanupExpired: () => {},
       },
     });
-    expectPublicSession((await api.get(session.id))!);
+    expectPublicSession(api.get(session.id)!);
     session.expiresAt.setTime(0);
-    expect(await api.get(session.id)).toBeNull();
+    expect(api.get(session.id)).toBeNull();
     expect(deleted).toBe(true);
   });
 });

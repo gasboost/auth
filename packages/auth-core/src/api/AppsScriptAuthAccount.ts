@@ -22,7 +22,7 @@ export class AppsScriptAuthAccount {
     },
   ) {}
 
-  async add(userId: string, input: AddAccountInput): Promise<AccountDTO> {
+  add(userId: string, input: AddAccountInput): AccountDTO {
     const { repository, utilities, emailPassword, appsScript } = this.config;
     if (!userId?.trim() || !input.email?.trim())
       throw new Error("User ID and email are required");
@@ -40,11 +40,11 @@ export class AppsScriptAuthAccount {
     }
     if (!repository.account.create)
       throw new Error("Repository must support account.create");
-    const user = await repository.user.find(userId);
+    const user = repository.user.find(userId);
     if (!user || user.id !== userId) throw new Error("User not found");
     if (user.account(input.provider))
       throw new Error("User already has an account for this provider");
-    if (await repository.account.findByIdentity(input.provider, input.email))
+    if (repository.account.findByIdentity(input.provider, input.email))
       throw new Error("Account already registered");
 
     const id = utilities.getUuid();
@@ -52,13 +52,13 @@ export class AppsScriptAuthAccount {
       input.provider === authPattern.emailPassword
         ? new EmailPasswordIdentity({
             accountId: input.email,
-            password: await emailPassword!
+            password: emailPassword!
               .createPassword(input.password, utilities)
               .hash(),
           })
         : new AppsScriptIdentity({ googleAccountAddress: input.email });
     return new AccountDTO(
-      await repository.account.create(new Account({ id, userId, identity })),
+      repository.account.create(new Account({ id, userId, identity })),
     );
   }
 }

@@ -18,14 +18,14 @@ import type { AppsScriptSessionStorage } from "../../src/storage/AppsScriptSessi
 function createRepository() {
   return {
     account: {
-      findByIdentity: vi.fn().mockResolvedValue(null),
+      findByIdentity: vi.fn().mockReturnValue(null),
     },
     user: {
-      find: vi.fn().mockResolvedValue(null),
+      find: vi.fn().mockReturnValue(null),
       create: vi.fn(),
     },
     passwordCredential: {
-      findByResetTokenHash: vi.fn().mockResolvedValue(null),
+      findByResetTokenHash: vi.fn().mockReturnValue(null),
       save: vi.fn(),
     },
   } satisfies AppsScriptAuthRepository;
@@ -57,12 +57,12 @@ function createSession(email: string) {
 }
 
 describe("AppsScriptAuthSignUp", () => {
-  it("emailPassword signupが有効な場合はユーザーを登録してセッションを返す", async () => {
+  it("emailPassword signupが有効な場合はユーザーを登録してセッションを返す", () => {
     const repository = createRepository();
     const sessionStorage = createSessionStorage();
     const utilities = new NodeUtilities();
 
-    vi.mocked(repository.account.findByIdentity).mockResolvedValue(null);
+    vi.mocked(repository.account.findByIdentity).mockReturnValue(null);
 
     const signUp = new AppsScriptAuthSignUp({
       sessionStorage,
@@ -80,7 +80,7 @@ describe("AppsScriptAuthSignUp", () => {
       expiresIn: 1000,
     });
 
-    const result = await signUp.email({
+    const result = signUp.email({
       name: "User",
       email: "user@example.com",
       password: "password",
@@ -108,7 +108,7 @@ describe("AppsScriptAuthSignUp", () => {
     expect(sessionStorage.save).toHaveBeenCalledWith(result.session);
   });
 
-  it("emailPassword認証が無効な場合はsignupを拒否する", async () => {
+  it("emailPassword認証が無効な場合はsignupを拒否する", () => {
     const repository = createRepository();
     const sessionStorage = createSessionStorage();
 
@@ -128,19 +128,19 @@ describe("AppsScriptAuthSignUp", () => {
       expiresIn: 1000,
     });
 
-    await expect(
+    expect(() =>
       signUp.email({
         name: "User",
         email: "user@example.com",
         password: "password",
       }),
-    ).rejects.toThrow("Email and password authentication is disabled");
+    ).toThrow("Email and password authentication is disabled");
 
     expect(repository.user.create).not.toHaveBeenCalled();
     expect(sessionStorage.save).not.toHaveBeenCalled();
   });
 
-  it("emailPassword signupが無効な場合はsignupを拒否する", async () => {
+  it("emailPassword signupが無効な場合はsignupを拒否する", () => {
     const repository = createRepository();
     const sessionStorage = createSessionStorage();
 
@@ -160,23 +160,23 @@ describe("AppsScriptAuthSignUp", () => {
       expiresIn: 1000,
     });
 
-    await expect(
+    expect(() =>
       signUp.email({
         name: "User",
         email: "user@example.com",
         password: "password",
       }),
-    ).rejects.toThrow("Email and password signup is disabled");
+    ).toThrow("Email and password signup is disabled");
 
     expect(repository.user.create).not.toHaveBeenCalled();
     expect(sessionStorage.save).not.toHaveBeenCalled();
   });
 
-  it("Apps Script signupが有効な場合はActive Userを登録してセッションを返す", async () => {
+  it("Apps Script signupが有効な場合はActive Userを登録してセッションを返す", () => {
     const repository = createRepository();
     const sessionStorage = createSessionStorage();
 
-    vi.mocked(repository.account.findByIdentity).mockResolvedValue(null);
+    vi.mocked(repository.account.findByIdentity).mockReturnValue(null);
 
     const signUp = new AppsScriptAuthSignUp({
       sessionStorage,
@@ -195,7 +195,7 @@ describe("AppsScriptAuthSignUp", () => {
       expiresIn: 1000,
     });
 
-    const result = await signUp.appsScript({
+    const result = signUp.appsScript({
       name: "User",
     });
 
@@ -218,7 +218,7 @@ describe("AppsScriptAuthSignUp", () => {
     expect(sessionStorage.save).toHaveBeenCalledWith(result.session);
   });
 
-  it("Apps Script認証が無効な場合はsignupを拒否する", async () => {
+  it("Apps Script認証が無効な場合はsignupを拒否する", () => {
     const repository = createRepository();
     const sessionStorage = createSessionStorage();
 
@@ -239,17 +239,17 @@ describe("AppsScriptAuthSignUp", () => {
       expiresIn: 1000,
     });
 
-    await expect(
+    expect(() =>
       signUp.appsScript({
         name: "User",
       }),
-    ).rejects.toThrow("Apps Script authentication is disabled");
+    ).toThrow("Apps Script authentication is disabled");
 
     expect(repository.user.create).not.toHaveBeenCalled();
     expect(sessionStorage.save).not.toHaveBeenCalled();
   });
 
-  it("Apps Script signupが無効な場合はsignupを拒否する", async () => {
+  it("Apps Script signupが無効な場合はsignupを拒否する", () => {
     const repository = createRepository();
     const sessionStorage = createSessionStorage();
 
@@ -270,16 +270,16 @@ describe("AppsScriptAuthSignUp", () => {
       expiresIn: 1000,
     });
 
-    await expect(
+    expect(() =>
       signUp.appsScript({
         name: "User",
       }),
-    ).rejects.toThrow("Apps Script signup is disabled");
+    ).toThrow("Apps Script signup is disabled");
 
     expect(repository.user.create).not.toHaveBeenCalled();
     expect(sessionStorage.save).not.toHaveBeenCalled();
   });
-  it("rejects empty ActiveUser before repository access or session issuance", async () => {
+  it("rejects empty ActiveUser before repository access or session issuance", () => {
     const repository = createRepository();
     const sessionStorage = createSessionStorage();
     const signUp = new AppsScriptAuthSignUp({
@@ -293,14 +293,14 @@ describe("AppsScriptAuthSignUp", () => {
         isSignupEnabled: true,
       }),
     });
-    await expect(signUp.appsScript({ name: "Visitor" })).rejects.toThrow(
+    expect(() => signUp.appsScript({ name: "Visitor" })).toThrow(
       "Invalid credentials",
     );
     expect(repository.account.findByIdentity).not.toHaveBeenCalled();
     expect(repository.user.create).not.toHaveBeenCalled();
     expect(sessionStorage.save).not.toHaveBeenCalled();
   });
-  it("uses ActiveUser even if an untyped caller supplies a target email and user ID", async () => {
+  it("uses ActiveUser even if an untyped caller supplies a target email and user ID", () => {
     const repository = createRepository();
     const signUp = new AppsScriptAuthSignUp({
       repository,
@@ -318,7 +318,7 @@ describe("AppsScriptAuthSignUp", () => {
       email: "admin@example.com",
       userId: "admin",
     };
-    const { user } = await signUp.appsScript(input);
+    const { user } = signUp.appsScript(input);
     expect(user.id).not.toBe("admin");
     expect(
       repository.user.create.mock.calls[0][0].accounts[0].identity.accountId,

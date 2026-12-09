@@ -18,11 +18,11 @@ function setup(enabled = true) {
   const repository = {
     account: {
       findByIdentity: vi
-        .fn<(provider: string, email: string) => Promise<Account | null>>()
-        .mockResolvedValue(null),
-      create: vi.fn(async (account: Account) => account),
+        .fn<(provider: string, email: string) => Account | null>()
+        .mockReturnValue(null),
+      create: vi.fn((account: Account) => account),
     },
-    user: { find: vi.fn().mockResolvedValue(user), create: vi.fn() },
+    user: { find: vi.fn().mockReturnValue(user), create: vi.fn() },
     passwordCredential: { findByResetTokenHash: vi.fn(), save: vi.fn() },
   } satisfies AppsScriptAuthRepository;
   const utilities = new NodeUtilities();
@@ -54,9 +54,9 @@ const inputs: AddAccountInput[] = [
 describe("account.add", () => {
   it.each(inputs)(
     "adds $provider without creating a User or requiring signup",
-    async (input) => {
+    (input) => {
       const { api, repository, user, utilities } = setup();
-      const account = await api.add(user.id, input);
+      const account = api.add(user.id, input);
       expect(account.userId).toBe(user.id);
       expect(account.providerName).toBe(input.provider);
       expect(account.accountId).toBe(input.email);
@@ -69,7 +69,7 @@ describe("account.add", () => {
       if (stored.identity instanceof EmailPasswordIdentity) {
         expect(stored.identity.password.value).not.toBe("secret");
         expect(
-          await stored.identity.password.verify(
+          stored.identity.password.verify(
             new Password("secret", utilities, "pepper"),
           ),
         ).toBe(true);
@@ -78,14 +78,14 @@ describe("account.add", () => {
   );
   it.each(inputs)(
     "rejects disabled $provider before repository access",
-    async (input) => {
+    (input) => {
       const { api, repository } = setup(false);
-      await expect(api.add("user", input)).rejects.toThrow("disabled");
+      expect(() => api.add("user", input)).toThrow("disabled");
       expect(repository.user.find).not.toHaveBeenCalled();
       expect(repository.account.create).not.toHaveBeenCalled();
     },
   );
-  it("rejects an unconfigured provider", async () => {
+  it("rejects an unconfigured provider", () => {
     const { config, repository } = setup();
     const api = new AppsScriptAuthAccount({
       ...config,
@@ -93,23 +93,21 @@ describe("account.add", () => {
       emailPassword: undefined,
     });
     for (const input of inputs)
-      await expect(api.add("user", input)).rejects.toThrow("disabled");
+      expect(() => api.add("user", input)).toThrow("disabled");
     expect(repository.account.create).not.toHaveBeenCalled();
   });
-  it("rejects a missing or mismatched user", async () => {
+  it("rejects a missing or mismatched user", () => {
     const { api, repository } = setup();
-    repository.user.find.mockResolvedValueOnce(null);
-    await expect(api.add("missing", inputs[0])).rejects.toThrow(
-      "User not found",
-    );
-    await expect(api.add("other", inputs[0])).rejects.toThrow("User not found");
+    repository.user.find.mockReturnValueOnce(null);
+    expect(() => api.add("missing", inputs[0])).toThrow("User not found");
+    expect(() => api.add("other", inputs[0])).toThrow("User not found");
     expect(repository.account.create).not.toHaveBeenCalled();
   });
   it.each(["user", "other"])(
     "rejects identity already owned by %s",
-    async (owner) => {
+    (owner) => {
       const { api, repository } = setup();
-      repository.account.findByIdentity.mockResolvedValue(
+      repository.account.findByIdentity.mockReturnValue(
         new Account({
           id: "existing",
           userId: owner,
@@ -118,13 +116,13 @@ describe("account.add", () => {
           }),
         }),
       );
-      await expect(api.add("user", inputs[0])).rejects.toThrow(
+      expect(() => api.add("user", inputs[0])).toThrow(
         "Account already registered",
       );
       expect(repository.account.create).not.toHaveBeenCalled();
     },
   );
-  it("rejects a second account of the same provider with another email", async () => {
+  it("rejects a second account of the same provider with another email", () => {
     const { api, repository, user } = setup();
     user.accounts.push(
       new Account({
@@ -135,12 +133,10 @@ describe("account.add", () => {
         }),
       }),
     );
-    await expect(api.add(user.id, inputs[0])).rejects.toThrow(
-      "already has an account",
-    );
+    expect(() => api.add(user.id, inputs[0])).toThrow("already has an account");
     expect(repository.account.create).not.toHaveBeenCalled();
   });
-  it("requires repository support only when account.add is called", async () => {
+  it("requires repository support only when account.add is called", () => {
     const { config, repository } = setup();
     const api = new AppsScriptAuthAccount({
       ...config,
@@ -149,20 +145,22 @@ describe("account.add", () => {
         account: { findByIdentity: repository.account.findByIdentity },
       },
     });
-    await expect(api.add("user", inputs[0])).rejects.toThrow("account.create");
+    expect(() => api.add("user", inputs[0])).toThrow("account.create");
     expect(repository.user.find).not.toHaveBeenCalled();
   });
-  it.each(["", " "])("rejects empty input %j before writes", async (value) => {
+  it.each(["", " "])("rejects empty input %j before writes", (value) => {
     const { api, repository } = setup();
-    await expect(api.add(value, inputs[0])).rejects.toThrow("required");
-    await expect(
-      api.add("user", { ...inputs[0], email: value }),
-    ).rejects.toThrow("required");
+    expect(() => api.add(value, inputs[0])).toThrow("required");
+    expect(() => api.add("user", { ...inputs[0], email: value })).toThrow(
+      "required",
+    );
     expect(repository.account.create).not.toHaveBeenCalled();
   });
-  it("propagates persistence failures", async () => {
+  it("propagates persistence failures", () => {
     const { api, repository } = setup();
-    repository.account.create.mockRejectedValue(new Error("write failed"));
-    await expect(api.add("user", inputs[0])).rejects.toThrow("write failed");
+    repository.account.create.mockImplementation(() => {
+      throw new Error("write failed");
+    });
+    expect(() => api.add("user", inputs[0])).toThrow("write failed");
   });
 });

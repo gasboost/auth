@@ -15,12 +15,12 @@ const policy = new AuthorizationPolicy({
 function createRepository(): AuthorizationRepository {
   return {
     role: {
-      findByUserId: vi.fn().mockResolvedValue(["manager", "unknown"]),
-      assign: vi.fn().mockResolvedValue(undefined),
-      revoke: vi.fn().mockResolvedValue(undefined),
+      findByUserId: vi.fn().mockReturnValue(["manager", "unknown"]),
+      assign: vi.fn().mockReturnValue(undefined),
+      revoke: vi.fn().mockReturnValue(undefined),
     },
     permission: {
-      findByUserId: vi.fn().mockResolvedValue([
+      findByUserId: vi.fn().mockReturnValue([
         {
           permission: "project:update",
           effect: "deny",
@@ -30,48 +30,48 @@ function createRepository(): AuthorizationRepository {
           effect: "allow",
         },
       ]),
-      set: vi.fn().mockResolvedValue(undefined),
-      revoke: vi.fn().mockResolvedValue(undefined),
+      set: vi.fn().mockReturnValue(undefined),
+      revoke: vi.fn().mockReturnValue(undefined),
     },
   };
 }
 
 describe("AppsScriptAuthorization", () => {
-  it("repository-backedなresolve/canを提供する", async () => {
+  it("repository-backedなresolve/canを提供する", () => {
     const repository = createRepository();
     const authorization = new AppsScriptAuthorization({
       policy,
       repository,
     });
 
-    await expect(authorization.resolve("user-1")).resolves.toEqual([
+    expect(authorization.resolve("user-1")).toEqual([
       "project:delete",
       "project:read",
     ]);
-    await expect(
+    expect(
       authorization.can("user-1", {
         project: ["delete"],
       }),
-    ).resolves.toBe(true);
-    await expect(
+    ).toBe(true);
+    expect(
       authorization.can("user-1", {
         project: ["update"],
       }),
-    ).resolves.toBe(false);
+    ).toBe(false);
   });
 
-  it("assignment APIをrepositoryへ委譲する", async () => {
+  it("assignment APIをrepositoryへ委譲する", () => {
     const repository = createRepository();
     const authorization = new AppsScriptAuthorization({
       policy,
       repository,
     });
 
-    await authorization.role.assign("user-1", "manager");
-    await authorization.role.revoke("user-1", "manager");
-    await authorization.permission.allow("user-1", "project:delete");
-    await authorization.permission.deny("user-1", "project:update");
-    await authorization.permission.revoke("user-1", "project:update");
+    authorization.role.assign("user-1", "manager");
+    authorization.role.revoke("user-1", "manager");
+    authorization.permission.allow("user-1", "project:delete");
+    authorization.permission.deny("user-1", "project:update");
+    authorization.permission.revoke("user-1", "project:update");
 
     expect(repository.role.assign).toHaveBeenCalledWith("user-1", "manager");
     expect(repository.role.revoke).toHaveBeenCalledWith("user-1", "manager");

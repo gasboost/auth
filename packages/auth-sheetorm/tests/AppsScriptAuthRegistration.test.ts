@@ -14,7 +14,7 @@ describe("Registration and account linking with the installed SheetORM version",
     [true, true, false],
   ])(
     "creates one User: email=%s GAS=%s GAS first=%s",
-    async (emailPassword, appsScript, appsScriptFirst) => {
+    (emailPassword, appsScript, appsScriptFirst) => {
       const definitions = createAuthTables();
       const runtime = createRuntime();
       const db = new SheetDB({
@@ -33,7 +33,7 @@ describe("Registration and account linking with the installed SheetORM version",
       });
       const email = "admin@example.com";
       const delivery = {
-        send: vi.fn(async (_message: { token: string }) => {}),
+        send: vi.fn((_message: { token: string }) => undefined),
       };
       const getActiveUser = vi.fn(() => ({ getEmail: () => email }));
       const getEffectiveUser = vi.fn(() => {
@@ -60,10 +60,10 @@ describe("Registration and account linking with the installed SheetORM version",
       });
       const input = { name: "Admin", email, password: "temporary-secret" };
       const user = appsScriptFirst
-        ? await auth.registration.appsScript(input)
-        : await auth.registration.email(input);
+        ? auth.registration.appsScript(input)
+        : auth.registration.email(input);
       if (emailPassword && appsScript) {
-        await auth.account.add(
+        auth.account.add(
           user.id,
           appsScriptFirst
             ? {
@@ -74,7 +74,7 @@ describe("Registration and account linking with the installed SheetORM version",
             : { provider: "appsScript", email },
         );
       }
-      const stored = await repository.user.find(user.id);
+      const stored = repository.user.find(user.id);
       expect(db.table("user").find()).toHaveLength(1);
       expect(db.table("account").find()).toHaveLength(
         emailPassword && appsScript ? 2 : 1,
@@ -88,51 +88,50 @@ describe("Registration and account linking with the installed SheetORM version",
       ).toBe(true);
       expect(getActiveUser).not.toHaveBeenCalled();
       expect(getEffectiveUser).not.toHaveBeenCalled();
-      await expect(
+      expect(() =>
         appsScriptFirst
           ? auth.registration.appsScript(input)
           : auth.registration.email(input),
-      ).rejects.toThrow("Registration failed");
+      ).toThrow("Registration failed");
       if (emailPassword && appsScript) {
-        await expect(
+        expect(() =>
           auth.account.add(user.id, {
             provider: "emailPassword",
             email,
             password: "replacement",
           }),
-        ).rejects.toThrow("already has an account");
+        ).toThrow("already has an account");
       }
       if (appsScript)
-        expect((await auth.signIn.appsScript({})).session.userId).toBe(user.id);
+        expect(auth.signIn.appsScript({}).session.userId).toBe(user.id);
       if (!emailPassword) return;
       expect(
-        (await auth.signIn.email({ email, password: input.password })).session
-          .userId,
+        auth.signIn.email({ email, password: input.password }).session.userId,
       ).toBe(user.id);
-      delivery.send.mockRejectedValueOnce(
-        new Error("notification unavailable"),
-      );
-      await expect(auth.password.forgot({ email })).rejects.toThrow(
+      delivery.send.mockImplementationOnce(() => {
+        throw new Error("notification unavailable");
+      });
+      expect(() => auth.password.forgot({ email })).toThrow(
         "notification unavailable",
       );
-      await auth.password.forgot({ email });
+      auth.password.forgot({ email });
       const [oldMessage, currentMessage] = delivery.send.mock.calls.map(
         ([message]) => message,
       );
       expect(currentMessage.token).not.toBe(oldMessage.token);
-      await expect(
+      expect(() =>
         auth.password.reset({
           token: oldMessage.token,
           newPassword: "rejected-password",
         }),
-      ).rejects.toThrow();
-      await auth.password.reset({
+      ).toThrow();
+      auth.password.reset({
         token: currentMessage.token,
         newPassword: "admin-chosen-password",
       });
       expect(
-        (await auth.signIn.email({ email, password: "admin-chosen-password" }))
-          .session.userId,
+        auth.signIn.email({ email, password: "admin-chosen-password" }).session
+          .userId,
       ).toBe(user.id);
       expect(db.table("user").find()).toHaveLength(1);
       expect(db.table("account").find()).toHaveLength(appsScript ? 2 : 1);

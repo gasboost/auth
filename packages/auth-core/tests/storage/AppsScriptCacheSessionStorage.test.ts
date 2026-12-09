@@ -5,7 +5,7 @@ import { Session } from "../../src/domain/Session";
 import { AppsScriptCacheSessionStorage } from "../../src/storage/AppsScriptCacheSessionStorage";
 
 describe("AppsScriptCacheSessionStorage", () => {
-  it("Sessionを保存して取得できる", async () => {
+  it("Sessionを保存して取得できる", () => {
     const cacheService = new InMemoryCacheService();
     const storage = new AppsScriptCacheSessionStorage(
       cacheService.getScriptCache(),
@@ -18,24 +18,24 @@ describe("AppsScriptCacheSessionStorage", () => {
       expiresAt: new Date(Date.now() + 60_000),
     });
 
-    await storage.save(session);
+    storage.save(session);
 
-    const restored = await storage.get("session-1");
+    const restored = storage.get("session-1");
 
     expect(restored).toEqual(session);
     expect(restored).toBeInstanceOf(Session);
   });
 
-  it("存在しないSessionはnullを返す", async () => {
+  it("存在しないSessionはnullを返す", () => {
     const cacheService = new InMemoryCacheService();
     const storage = new AppsScriptCacheSessionStorage(
       cacheService.getScriptCache(),
     );
 
-    await expect(storage.get("missing-session")).resolves.toBeNull();
+    expect(storage.get("missing-session")).toBeNull();
   });
 
-  it("保存したSessionを削除できる", async () => {
+  it("保存したSessionを削除できる", () => {
     const cacheService = new InMemoryCacheService();
     const storage = new AppsScriptCacheSessionStorage(
       cacheService.getScriptCache(),
@@ -48,21 +48,21 @@ describe("AppsScriptCacheSessionStorage", () => {
       expiresAt: new Date(Date.now() + 60_000),
     });
 
-    await storage.save(session);
+    storage.save(session);
 
-    expect(await storage.get("session-1")).not.toBeNull();
+    expect(storage.get("session-1")).not.toBeNull();
 
-    await storage.delete("session-1");
+    storage.delete("session-1");
 
-    expect(await storage.get("session-1")).toBeNull();
+    expect(storage.get("session-1")).toBeNull();
   });
 
-  it("cleanupExpiredはCacheServiceのexpirationに委譲する", async () => {
+  it("cleanupExpiredはCacheServiceのexpirationに委譲する", () => {
     const cacheService = new InMemoryCacheService();
     const storage = new AppsScriptCacheSessionStorage(
       cacheService.getScriptCache(),
     );
 
-    await expect(storage.cleanupExpired()).resolves.toBeUndefined();
+    expect(storage.cleanupExpired()).toBeUndefined();
   });
 });

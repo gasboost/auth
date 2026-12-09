@@ -43,8 +43,8 @@ function createEnabledAuth(): {
   forgot: ReturnType<typeof vi.fn>;
   reset: ReturnType<typeof vi.fn>;
 } {
-  const forgot = vi.fn().mockResolvedValue(undefined);
-  const reset = vi.fn().mockResolvedValue(undefined);
+  const forgot = vi.fn().mockReturnValue(undefined);
+  const reset = vi.fn().mockReturnValue(undefined);
 
   const auth = {
     signIn: {
@@ -95,14 +95,14 @@ describe("handlers", () => {
     ]);
   });
 
-  it("getSessionをobject inputへ変換する", async () => {
+  it("getSessionをobject inputへ変換する", () => {
     const auth = createDisabledAuth();
 
-    const get = vi.spyOn(auth.session, "getWithUser").mockResolvedValue(null);
+    const get = vi.spyOn(auth.session, "getWithUser").mockReturnValue(null);
 
     const authHandlers = handlers(auth);
 
-    await authHandlers.getSession({
+    authHandlers.getSession({
       sessionId: "session-1",
     });
 
@@ -114,12 +114,12 @@ describe("handlers", () => {
 
     const execute = vi
       .spyOn(auth.signOut, "execute")
-      .mockResolvedValue(undefined);
+      .mockReturnValue(undefined);
 
     const authHandlers = handlers(auth);
 
     expect(
-      await authHandlers.signOut({
+      authHandlers.signOut({
         sessionId: "session-1",
       }),
     ).toBeNull();
@@ -149,19 +149,19 @@ describe("handlers", () => {
     expect(authHandlers.signUpAppsScript).toBe(auth.signUp.appsScript);
   });
 
-  it("password resetが有効な場合はhandlerを公開する", async () => {
+  it("password resetが有効な場合はhandlerを公開する", () => {
     const { auth, forgot, reset } = createEnabledAuth();
 
     const authHandlers = handlers(auth);
 
     expect(
-      await authHandlers.forgotPassword({
+      authHandlers.forgotPassword({
         email: "user@example.com",
       }),
     ).toBeNull();
 
     expect(
-      await authHandlers.resetPassword({
+      authHandlers.resetPassword({
         token: "token",
         newPassword: "new-password",
       }),

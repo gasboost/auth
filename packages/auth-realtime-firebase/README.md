@@ -88,7 +88,7 @@ export type AppType = InferAppsScript<typeof app>;
 Sign In result から Firebase Custom Token を取得できます。
 
 ```ts
-const result = await auth.signIn.email({
+const result = auth.signIn.email({
   email: "user@example.com",
   password: "password",
 });

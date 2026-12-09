@@ -53,14 +53,12 @@ type BaseHandlers<
     sessionId: Parameters<
       Auth<TEmailPassword, THookResult, TData>["signOut"]["execute"]
     >[0];
-  }) => Promise<null>;
+  }) => null;
 };
 
 type PasswordHandlers = {
-  forgotPassword: (
-    input: Parameters<PasswordApi["forgot"]>[0],
-  ) => Promise<null>;
-  resetPassword: (input: Parameters<PasswordApi["reset"]>[0]) => Promise<null>;
+  forgotPassword: (input: Parameters<PasswordApi["forgot"]>[0]) => null;
+  resetPassword: (input: Parameters<PasswordApi["reset"]>[0]) => null;
 };
 
 export type AuthHandlers<
@@ -89,8 +87,8 @@ export function handlers<
 
     getSession: ({ sessionId }) => auth.session.getWithUser(sessionId),
 
-    signOut: async ({ sessionId }) => {
-      await auth.signOut.execute(sessionId);
+    signOut: ({ sessionId }) => {
+      auth.signOut.execute(sessionId);
       return null;
     },
   };
@@ -103,12 +101,12 @@ export function handlers<
 
   return {
     ...baseHandlers,
-    forgotPassword: async (input: Parameters<PasswordApi["forgot"]>[0]) => {
-      await password.forgot(input);
+    forgotPassword: (input: Parameters<PasswordApi["forgot"]>[0]) => {
+      password.forgot(input);
       return null;
     },
-    resetPassword: async (input: Parameters<PasswordApi["reset"]>[0]) => {
-      await password.reset(input);
+    resetPassword: (input: Parameters<PasswordApi["reset"]>[0]) => {
+      password.reset(input);
       return null;
     },
   } as AuthHandlers<TEmailPassword, THookResult, TData>;

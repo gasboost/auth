@@ -1,12 +1,12 @@
 type AuthorizationService = {
   readonly role: {
-    assign(userId: string, role: string): Promise<void>;
-    revoke(userId: string, role: string): Promise<void>;
+    assign(userId: string, role: string): undefined;
+    revoke(userId: string, role: string): undefined;
   };
   readonly permission: {
-    allow(userId: string, permission: string): Promise<void>;
-    deny(userId: string, permission: string): Promise<void>;
-    revoke(userId: string, permission: string): Promise<void>;
+    allow(userId: string, permission: string): undefined;
+    deny(userId: string, permission: string): undefined;
+    revoke(userId: string, permission: string): undefined;
   };
 };
 
@@ -32,25 +32,25 @@ export type AuthorizationHandlers<TAuthorization extends AuthorizationService> =
       assign(input: {
         readonly userId: string;
         readonly role: AuthorizationRole<TAuthorization>;
-      }): Promise<void>;
+      }): undefined;
       revoke(input: {
         readonly userId: string;
         readonly role: AuthorizationRole<TAuthorization>;
-      }): Promise<void>;
+      }): undefined;
     };
     readonly permission: {
       allow(input: {
         readonly userId: string;
         readonly permission: AuthorizationPermission<TAuthorization>;
-      }): Promise<void>;
+      }): undefined;
       deny(input: {
         readonly userId: string;
         readonly permission: AuthorizationPermission<TAuthorization>;
-      }): Promise<void>;
+      }): undefined;
       revoke(input: {
         readonly userId: string;
         readonly permission: AuthorizationPermission<TAuthorization>;
-      }): Promise<void>;
+      }): undefined;
     };
   };
 

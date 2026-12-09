@@ -15,7 +15,7 @@ export interface PasswordResetDelivery {
     email: string;
     token: string;
     expiresAt: Date;
-  }): Promise<void>;
+  }): undefined;
 }
 
 export class AppsScriptAuthPassword {
@@ -53,8 +53,8 @@ export class AppsScriptAuthPassword {
     };
   }
 
-  public async forgot({ email }: { email: string }): Promise<void> {
-    const account = await this.repository.account.findByIdentity(
+  public forgot({ email }: { email: string }): void {
+    const account = this.repository.account.findByIdentity(
       authPattern.emailPassword,
       email,
     );
@@ -76,28 +76,27 @@ export class AppsScriptAuthPassword {
       expiresAt,
     });
 
-    await this.repository.passwordCredential.save(credential);
+    this.repository.passwordCredential.save(credential);
 
-    await this.config.delivery.send({
+    this.config.delivery.send({
       email,
       token,
       expiresAt,
     });
   }
 
-  public async reset({
+  public reset({
     token,
     newPassword,
   }: {
     token: string;
     newPassword: string;
-  }): Promise<void> {
+  }): void {
     const passwordResetToken = new PasswordResetToken(token);
 
-    const credential =
-      await this.repository.passwordCredential.findByResetTokenHash(
-        passwordResetToken.hash(this.utilities),
-      );
+    const credential = this.repository.passwordCredential.findByResetTokenHash(
+      passwordResetToken.hash(this.utilities),
+    );
 
     if (credential === null) {
       throw new InvalidPasswordResetError();
@@ -108,7 +107,7 @@ export class AppsScriptAuthPassword {
       this.utilities,
     );
 
-    const hashedPassword = await password.hash();
+    const hashedPassword = password.hash();
 
     const updatedCredential = credential.resetPassword({
       token,
@@ -117,6 +116,6 @@ export class AppsScriptAuthPassword {
       now: new Date(),
     });
 
-    await this.repository.passwordCredential.save(updatedCredential);
+    this.repository.passwordCredential.save(updatedCredential);
   }
 }

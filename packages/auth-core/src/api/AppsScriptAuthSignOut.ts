@@ -4,7 +4,7 @@ import type { AppsScriptSessionStorage } from "../storage/AppsScriptSessionStora
 export class AppsScriptAuthSignOut {
   constructor(private readonly sessionStorage: AppsScriptSessionStorage) {}
 
-  public async execute(sessionId: SessionId): Promise<void> {
-    await this.sessionStorage.delete(sessionId);
+  public execute(sessionId: SessionId): void {
+    this.sessionStorage.delete(sessionId);
   }
 }
