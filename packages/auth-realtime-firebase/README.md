@@ -153,7 +153,7 @@ UserのRepository参照や再取得は追加していません。User依存Claim
 ## Custom Token 再発行RPC
 
 `firebaseAuthHandlers(firebase)` は固定名 `issueFirebaseCustomToken` のHandler Mapを返します。
-認証済み `AuthState` を必要とするため、`authentication(auth)` より後に登録してください。
+認証済み `SessionAuthState` を必要とするため、`authentication(auth)` より後に登録してください。
 前に登録すると型エラーになります。実行時も認証middlewareが未認証・期限切れSessionを拒否します。
 
 RPCは引数なしで呼びます。`userId` / `sessionId` / Session をリクエストで指定できません。

@@ -1,8 +1,7 @@
 # @gasboost/auth-sheetorm
 
-0.6 以降は `@gasboost/auth@^0.14.0` と組み合わせてください。Repository は CRUD と transaction の結果を同期的に返します。
-`0.4.0` は `@gasboost/auth` の `^0.5.0 || ^0.6.0 || ^0.7.0 || ^0.8.0` と、
-`@gasboost/sheetorm` の `^3.1.0 || ^4.0.0` を peer 依存として受け入れます。
+0.7 は `@gasboost/auth@^0.15.0` と組み合わせてください。Repository は CRUD と transaction の結果を同期的に返します。
+`@gasboost/sheetorm` の peer 依存は `^3.1.0 || ^4.0.0` です。
 
 `@gasboost/auth` の Repository を `@gasboost/sheetorm` で実装する adapter package です。
 認証テーブルの論理定義は `@gasboost/auth`、`SheetTable` への具体化は application の Backend が担当します。
@@ -163,3 +162,34 @@ Bootstrap 用の `user.save()` は削除しました。初期化の再開・保�
 同じUserへの複数Account登録、通知失敗後の再発行、旧リンク拒否、
 パスワード再設定後のログインを確認します。
 v4では `SheetDB` に `lockService` を必ず渡してください。v3ではこのオプションは不要です。
+
+## PAT テーブルの追加
+
+```ts
+const definitions = createAuthTables({
+  pat: {
+    modelName: "accessTokens",
+    fields: { tokenHash: "digest" },
+  },
+});
+const tables = [
+  new SheetTable({ ...definitions.user, dbId }),
+  new SheetTable({ ...definitions.account, dbId }),
+  new SheetTable({ ...definitions.passwordReset, dbId }),
+  new SheetTable({ ...definitions.pat, dbId }),
+] as const;
+
+const db = new SheetDB({ tables, ...runtime });
+db.migrate();
+const repository = new SheetOrmAuthRepository({
+  db,
+  schema: definitions.schema,
+});
+const auth = new AppsScriptAuth({
+  ...authConfig,
+  repository,
+  pat: { enabled: true },
+});
+```
+
+標準名を使う場合は `createAuthTables({ pat: {} })` を指定します。`createAuthTables()` では従来の 3 テーブル構成を利用できます。権限は nullable な文字列カラムに保存し、追加制限なしの `null` と、空の許可リストの JSON 配列 `[]` を区別します。

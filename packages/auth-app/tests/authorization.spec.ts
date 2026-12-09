@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { publicApiFixture } from "../../auth-core/tests/helpers/publicApi";
 
 import { authentication, authorization } from "../src";
-import type { AuthSession, AuthState } from "../src/AuthState";
+import type { AuthSession, SessionAuthState } from "../src/AuthState";
 
 function createAuthentication(session: AuthSession | null) {
   return authentication({
@@ -48,11 +48,15 @@ describe("authorization", () => {
       const { session } = auth.signUp.appsScript({ name: "Taro" });
       const authenticateHttp: AppsScriptMiddleware<
         Record<never, never>,
-        AuthState
+        SessionAuthState
       > = (context, next) => {
         const validated = auth.session.get(session.id);
         if (!validated) throw new Error("Expected a valid test session");
         context.state.set("session", validated);
+        context.state.set("principal", {
+          userId: validated.userId,
+          permissions: null,
+        });
         return next();
       };
       const can = vi.fn(() => allowed);
@@ -61,7 +65,7 @@ describe("authorization", () => {
       const handler = vi.fn(
         (
           _request: unknown,
-          context: AppsScriptContext<AuthState, AuthState>,
+          context: AppsScriptContext<SessionAuthState, SessionAuthState>,
         ) => {
           const { id } = context.state.get("session");
           expect(auth.session.getWithUser(id)?.user.name).toBe("Taro");

@@ -1,5 +1,6 @@
 import type { UserDataProvider } from "./api/UserData";
 import { AppsScriptAuthAccount } from "./api/AppsScriptAuthAccount";
+import { AppsScriptAuthPat } from "./api/AppsScriptAuthPat";
 import { AppsScriptAuthPassword } from "./api/AppsScriptAuthPassword";
 import { AppsScriptAuthRegistration } from "./api/AppsScriptAuthRegistration";
 import { AppsScriptAuthSession } from "./api/AppsScriptAuthSession";
@@ -32,10 +33,13 @@ type AppsScriptRuntime = {
   propertiesService: GoogleAppsScript.Properties.PropertiesService;
 };
 
+type PatOptions = { enabled: boolean };
+
 type AppsScriptAuthConfig<
   TEmailPassword extends EmailPasswordAuthOptions | undefined = undefined,
   THookResult = undefined,
   TData = never,
+  TPat extends PatOptions | undefined = PatOptions | undefined,
 > = {
   repository: AppsScriptAuthRepository;
   session: SessionConfig;
@@ -44,6 +48,7 @@ type AppsScriptAuthConfig<
   appsScript?: AppsScriptAuthenticationOptions;
   hooks?: AuthHooks<THookResult>;
   user?: { data: UserDataProvider<TData> };
+  pat?: TPat;
 };
 
 type AppsScriptAuthPasswordApi<TEmailPassword> = TEmailPassword extends {
@@ -52,10 +57,19 @@ type AppsScriptAuthPasswordApi<TEmailPassword> = TEmailPassword extends {
   ? AppsScriptAuthPassword
   : undefined;
 
+type PatApiForEnabled<TEnabled extends boolean> = TEnabled extends true
+  ? AppsScriptAuthPat
+  : undefined;
+
+type PatApi<TPat> = TPat extends PatOptions
+  ? PatApiForEnabled<TPat["enabled"]>
+  : undefined;
+
 export class AppsScriptAuth<
   TEmailPassword extends EmailPasswordAuthOptions | undefined = undefined,
   THookResult = undefined,
   TData = never,
+  const TPat extends PatOptions | undefined = PatOptions | undefined,
 > {
   public readonly signIn: AppsScriptAuthSignIn<THookResult, TData>;
 
@@ -71,6 +85,8 @@ export class AppsScriptAuth<
 
   public readonly account: AppsScriptAuthAccount;
 
+  public readonly pat: PatApi<TPat>;
+
   constructor({
     repository,
     session,
@@ -79,7 +95,21 @@ export class AppsScriptAuth<
     appsScript,
     hooks,
     user,
-  }: AppsScriptAuthConfig<TEmailPassword, THookResult, TData>) {
+    pat,
+  }: AppsScriptAuthConfig<TEmailPassword, THookResult, TData, TPat>) {
+    if (pat?.enabled && !repository.pat) {
+      throw new Error("PAT authentication requires a PAT repository");
+    }
+    this.pat = (
+      pat?.enabled && repository.pat
+        ? new AppsScriptAuthPat(
+            repository.pat,
+            repository.user,
+            runtime.utilities,
+          )
+        : undefined
+    ) as PatApi<TPat>;
+
     const sessionStorage = sessionStorageFactory(session.storageType, {
       cacheService: runtime.cacheService,
       propertiesService: runtime.propertiesService,

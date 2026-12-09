@@ -81,7 +81,14 @@ export class AppsScriptAuthorization<
   public can(
     userId: string,
     requirement: PermissionRequirement<PolicyStatement<TPolicy>>,
+    permissions?: readonly string[] | null,
   ): boolean {
-    return this.policy.can(this.resolve(userId), requirement);
+    const effective = this.resolve(userId);
+    if (permissions == null) return this.policy.can(effective, requirement);
+    const scope = new Set(permissions);
+    return this.policy.can(
+      effective.filter((permission) => scope.has(permission)),
+      requirement,
+    );
   }
 }

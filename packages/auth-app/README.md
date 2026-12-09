@@ -348,26 +348,73 @@ const app = new AppsScript()
 
 `@gasboost/auth-app` は application User の取得までは担当しません。
 
-## HTTP と RPC の認可
+## AuthState の移行（0.11）
 
-`authorization(service, requirement)` は HTTP と RPC の両方で、state に設定された認証済み session を使います。session がなければ `UNAUTHORIZED`、権限がなければ `FORBIDDEN` を投げます。
+`AuthState` は `context.state.get("principal")` で共通の認証主体を提供します。`session` が必要な RPC Handler の Context 型には `SessionAuthState`、PAT のメタデータが必要な HTTP Handler には `PatAuthState` を指定してください。`authentication(auth)` は RPC で `session` と `principal` を設定します。
 
-`authentication(auth)` は RPC metadata から session token を取得します。保護された GET / POST には、HTTP の認証情報を検証して `context.state.set("session", session)` を実行する同期 Middleware を用意し、認可より先に登録してください。
+既存のカスタム認証 Middleware は、認証に成功した後に `context.state.set("principal", { userId: session.userId, permissions: null })` を追加してください。Session が必要な後続 Handler には、引き続き `session` も渡します。
+
+## GET / POST の PAT 認証
 
 ```ts
-// authenticateHttp は consumer の同期 Middleware。検証済み session を state に設定する。
-const app = new AppsScript().use(authErrorHandler()).post(
-  (_request, context) => {
-    const session = context.state.get("session");
-    return ContentService.createTextOutput(
-      JSON.stringify(readProjects(session.userId)),
-    ).setMimeType(ContentService.MimeType.JSON);
-  },
-  [authenticateHttp, authorization(access, { project: ["read"] })],
-);
+import { AppsScript } from "@gasboost/app";
+import { patAuthentication, authorization } from "@gasboost/auth-app";
+
+// auth は PAT を有効化した AppsScriptAuth。access は AppsScriptAuthorization。
+const middleware = [
+  patAuthentication(auth),
+  authorization(access, { project: ["read"] }),
+] as const;
+
+const app = new AppsScript().post((_request, context) => {
+  const { userId } = context.state.get("principal");
+  return ContentService.createTextOutput(
+    JSON.stringify(readProjects(userId)),
+  ).setMimeType(ContentService.MimeType.JSON);
+}, middleware);
+
+function doPost(event: GoogleAppsScript.Events.DoPost) {
+  return app.callPost(event);
+}
 ```
 
-`app.callPost(e)` はこの同期チェーンから `TextOutput` を直接返します。RPC の `app.dispatch()` とブラウザの RPC クライアントは引き続き非同期です。
+GET にも同じ Middleware を登録できます。接続先では `/exec?path=mcp&pat-token=gasboost_pat_…` の形で指定します。PAT は URL の生のクエリ文字列にちょうど 1 件必要です。フォーム本文の値は認証に使いません。[GAS のイベントパラメーター](https://developers.google.com/apps-script/guides/web#request_parameters)
+
+`authorization` は HTTP と RPC の両方で State の `principal` を要求し、主体がなければ `UNAUTHORIZED`、権限がなければ `FORBIDDEN` を投げます。スコープ付き PAT を許可するには `AppsScriptAuthorization` を使用してください。
+
+`patAuthentication` の認証エラーは `AuthError` です。HTTP や JSON-RPC のレスポンス形式への変換はアプリケーション側で行います。GAS の `TextOutput` では任意の HTTP ステータスコードを設定できません。Repository の障害はサーバーエラーとして扱います。
+
+クエリに含めた PAT は、URL のログ・履歴・接続設定の共有などを通じて漏れる可能性があります。URL 全体・トークン・ハッシュをログや例外に含めず、監査には PAT ID を使ってください。
+
+## PAT 管理 RPC
+
+```ts
+import {
+  authErrorHandler,
+  authentication,
+  patHandlers,
+} from "@gasboost/auth-app";
+
+const rpcApp = new AppsScript()
+  .use(authErrorHandler())
+  .use(authentication(auth))
+  .calls(patHandlers(auth));
+```
+
+ブラウザでは既存の Session metadata を注入した RPC クライアントから呼び出します。`expiresAt` は ISO 形式の文字列または `null` です。
+
+```ts
+const { pat, token } = await client.createPat({
+  name: "MCP",
+  expiresAt: null,
+  permissions: ["project:read"],
+});
+showTokenOnce(token);
+const history = await client.listPats();
+await client.revokePat({ patId: pat.id });
+```
+
+発行時にだけ平文を表示し、ログ・ブラウザストレージ等への自動保存を避けてください。管理対象は Session の認証済み User 自身です。未知または他人の PAT ID を失効要求に渡しても、トークンは変更されません。
 
 ## Unauthorized
 

@@ -889,3 +889,27 @@ bootstrap 側で次のように移行してから組み合わせてください�
 
 DTO に `accounts` / `identity` を復活させる回避策は使わず、登録と Account 追加の
 途中で停止した場合の再試行・所有者検証も維持してください。
+
+## Personal Access Token（PAT）
+
+PAT を利用するには `new AppsScriptAuth({ ...config, pat: { enabled: true } })` を指定し、`repository.pat` を設定します。SheetORM での設定例は [auth-sheetorm の README](../auth-sheetorm/README.md) を参照してください。
+
+```ts
+const { pat, token } = auth.pat.create(userId, {
+  name: "MCP",
+  expiresAt: new Date("2027-01-01T00:00:00Z"),
+  permissions: ["project:read"],
+});
+
+const history = auth.pat.list(userId);
+const verified = auth.pat.verify(token);
+auth.pat.revoke(pat.id);
+```
+
+これらの API は同期実行です。管理操作の呼び出し元は操作主体と対象 User を認可してください。User の存在は発行時と検証時に確認されます。現在の User モデルに停止フラグはありません。ログアウト、Account の削除、パスワード変更やリセットとは独立して扱われます。
+
+`expiresAt: null` で無期限になります。期限を設定する場合は発行時点より後の `Date` が必要です。同じ名前で複数発行できます。一覧には期限切れ・失効済みの履歴も含まれ、失効日時は最初の失効時に確定します。期限切れ・失効・不明なトークンの検証結果は `null` です。
+
+`permissions: null` は PAT による追加制限なし、`[]` は許可する Permission が空、配列は許可リストです。`authorization.can(userId, requirement, permissions)` は、評価時点の User の実効権限と許可リストの積集合を既存 Policy で評価します。
+
+平文は発行結果の `token` だけに含まれます。Repository が保存する秘密情報はトークン全体の SHA-256 ダイジェストです。発行には GAS の `Utilities.getUuid()` を 1 回使い、UUID v4 相当の乱数を前提にします。ローテーション時は新規発行、接続設定の更新、動作確認、旧 PAT の失効の順に行います。漏洩が疑われる場合は旧 PAT を先に失効してください。監査では PAT ID を使ってください。

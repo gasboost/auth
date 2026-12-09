@@ -5,6 +5,8 @@ import {
   resolveAuthSchema,
   type AuthSchema,
   type AuthSchemaOptions,
+  type PatSchema,
+  type ResolveAuthSchema,
 } from "./AuthSchema";
 
 type UserShape<S extends AuthSchema> = {
@@ -59,6 +61,40 @@ function keyedTable<
   return definition as KeyedTableDefinition<N, S> & { readonly primaryKey: PK };
 }
 
+type PatShape<S extends PatSchema> = {
+  [K in keyof S["fields"] as S["fields"][K] & string]: K extends
+    "expiresAt" | "revokedAt"
+    ? z.ZodNullable<z.ZodDate>
+    : K extends "createdAt"
+      ? z.ZodDate
+      : K extends "permissions"
+        ? z.ZodNullable<z.ZodString>
+        : z.ZodString;
+};
+
+function createPatDefinition<const S extends PatSchema>(schema: S) {
+  ensureUniqueFieldNames(schema.modelName, schema.fields);
+  const tableSchema = z.object({
+    [schema.fields.id]: z.string(),
+    [schema.fields.userId]: z.string(),
+    [schema.fields.name]: z.string(),
+    [schema.fields.tokenHash]: z.string(),
+    [schema.fields.createdAt]: z.date(),
+    [schema.fields.expiresAt]: z.date().nullable(),
+    [schema.fields.revokedAt]: z.date().nullable(),
+    [schema.fields.permissions]: z.string().nullable(),
+  } as PatShape<S>);
+  return keyedTable({
+    name: schema.modelName as S["modelName"],
+    schema: tableSchema,
+    primaryKey: schema.fields.id as S["fields"]["id"],
+  });
+}
+
+type PatDefinition<S> = S extends PatSchema
+  ? { pat: ReturnType<typeof createPatDefinition<S>> }
+  : { pat?: undefined };
+
 export function createAuthTables<
   const O extends AuthSchemaOptions = Record<never, never>,
 >(options: O = {} as O) {
@@ -92,7 +128,7 @@ export function createAuthTables<
     [schema.passwordReset.fields.enabled]: z.boolean(),
   } as PasswordResetShape<typeof schema>);
 
-  return {
+  const tables = {
     schema,
     user: keyedTable({
       name: schema.user.modelName,
@@ -110,4 +146,8 @@ export function createAuthTables<
       primaryKey: schema.passwordReset.fields.id,
     }),
   } as const;
+
+  return (
+    schema.pat ? { ...tables, pat: createPatDefinition(schema.pat) } : tables
+  ) as typeof tables & PatDefinition<ResolveAuthSchema<O>["pat"]>;
 }

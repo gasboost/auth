@@ -6,11 +6,11 @@ import {
   isAuthMetadata,
 } from "@gasboost/auth-client/metadata";
 
-import type { AuthState } from "./AuthState";
+import type { SessionAuthState } from "./AuthState";
 
 export function authentication(auth: {
   session: Pick<AppsScriptAuth["session"], "get">;
-}): AppsScriptMiddleware<Record<never, never>, AuthState> {
+}): AppsScriptMiddleware<Record<never, never>, SessionAuthState> {
   return (context, next) => {
     if (context.invocation.type !== "call") {
       return next();
@@ -40,6 +40,10 @@ export function authentication(auth: {
     }
 
     context.state.set("session", session);
+    context.state.set("principal", {
+      userId: session.userId,
+      permissions: null,
+    });
 
     return next();
   };

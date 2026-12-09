@@ -12,7 +12,11 @@ export type {
   StoredPermissionOverride,
 } from "./authorization/AuthorizationPolicy";
 
-export type { AuthSchema, AuthSchemaOptions } from "./schema/AuthSchema";
+export type {
+  AuthSchema,
+  AuthSchemaOptions,
+  PatSchema,
+} from "./schema/AuthSchema";
 export { createAuthTables } from "./schema/createAuthTables";
 export type {
   AuthorizationSchema,
@@ -45,3 +49,11 @@ export type { AuthenticatedUser, UserDataProvider } from "./api/UserData";
 export { UserDTO } from "./dto/UserDTO";
 export { AccountDTO } from "./dto/AccountDTO";
 export { SessionDTO } from "./dto/SessionDTO";
+
+export {
+  AppsScriptAuthPat,
+  type CreatePatInput,
+  type CreatePatResult,
+} from "./api/AppsScriptAuthPat";
+export type { PatDTO } from "./dto/PatDTO";
+export type { PatRepository, StoredPat } from "./storage/PatRepository";
