@@ -16,3 +16,8 @@ export { handlers } from "./handlers";
 export type { AuthHandlers } from "./handlers";
 export { patAuthentication } from "./patAuthentication";
 export { patHandlers } from "./patHandlers";
+export {
+  clientAuthentication,
+  trustedUserAuthentication,
+  type ClientAuthState,
+} from "./trustedClient";

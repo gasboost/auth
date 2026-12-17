@@ -386,3 +386,13 @@ SignIn / SignUp / restoreSession の User は `id`, `name`, 設定した `data` 
 `id`, `userId`, `createdAt`, `expiresAt` です。
 `user.data` と `hooks` の型推論は維持され、Consumer 側のフィルタ処理は不要です。
 それらの追加データには Consumer が公開可能な値だけを設定してください。
+
+## GAS バックエンド専用のサービス間認証
+
+`@gasboost/auth-client/service` から同期の MetadataProvider を取得できます。
+`clientMetadataProvider({ id, token })` は `{ client: { id, token } }` を返し、
+`trustedUserMetadataProvider(() => context.state.get("principal").userId)` は
+呼び出しごとに認証済み Context を参照して `{ auth: { userId } }` を返します。
+リクエストごとに生成し、外部入力や per-call metadata で上書きさせないでください。
+トークンをブラウザのコードやログに含めないでください。
+[送受信の例と信頼境界](https://github.com/gasboost/auth/tree/main/packages/auth-app#gas-間で認証済みユーザーを引き継ぐ)

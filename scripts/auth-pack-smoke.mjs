@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -27,6 +28,7 @@ const packages = [
       "SessionDTO",
       "AppsScriptAuth",
       "AppsScriptAuthPat",
+      "TrustedClientVerifier",
       "AppsScriptAuthorization",
       "createAuthTables",
       "createAuthorizationTables",
@@ -40,7 +42,7 @@ const packages = [
     name: "@gasboost/auth-client",
     directory: join(rootDirectory, "packages", "auth-client"),
     peers: {
-      "@gasboost/client": "^0.5.0 || ^0.6.0 || ^0.7.0",
+      "@gasboost/client": "^0.5.0 || ^0.6.0 || ^0.7.0 || ^0.8.0",
     },
     exports: [
       "authCore",
@@ -55,6 +57,7 @@ const packages = [
         "appsScriptAuthRemote",
         "authMetadataProvider",
       ],
+      "./service": ["clientMetadataProvider", "trustedUserMetadataProvider"],
       "./metadata": ["AUTH_METADATA_KEY", "isAuthMetadata"],
     },
   },
@@ -67,6 +70,8 @@ const packages = [
       "authorization",
       "authorizationHandlers",
       "handlers",
+      "clientAuthentication",
+      "trustedUserAuthentication",
       "patAuthentication",
       "patHandlers",
     ],
@@ -247,6 +252,8 @@ try {
           )}`,
           "@gasboost/realtime-firebase": "^0.2.0",
           "@gasboost/sheetorm": sheetormVersion,
+          "@gasboost/rls": "0.3.1",
+          zod: "^4.5.4",
           typescript: "^7.0.0-dev.20260901",
         },
         pnpm: {
@@ -602,6 +609,10 @@ main().catch((error) => { process.stderr.write(String(error)); process.exitCode 
   run("node", [join(consumerDirectory, "rpc-errors.cjs")]);
   run("node", [join(consumerDirectory, "errors.cjs")]);
   run("node", [join(consumerDirectory, "require.cjs")]);
+
+  const rlsSmoke = join(consumerDirectory, "trusted-client-rls.cjs");
+  copyFileSync(join(scriptDirectory, "trusted-client-rls.cjs"), rlsSmoke);
+  run("node", [rlsSmoke]);
 
   // The npm tarball must carry the WASM and work across separate executions.
   const passwordSmoke = join(consumerDirectory, "password.cjs");
