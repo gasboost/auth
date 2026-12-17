@@ -11,7 +11,10 @@ export function clientMetadataProvider({
   return () => ({ client: { id, token } });
 }
 
-/** Read from the authenticated context on every call. */
+/**
+ * The caller must read the current authenticated context on every call.
+ * The provider cannot verify the origin of a returned user ID.
+ */
 export function trustedUserMetadataProvider(
   getUserId: () => string,
 ): MetadataProvider {

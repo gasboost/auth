@@ -1,3 +1,4 @@
+import authApp from "../packages/auth-app/package.json" with { type: "json" };
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -239,8 +240,10 @@ try {
         name: "auth-pack-smoke",
         private: true,
         dependencies: {
-          "@gasboost/app": "^5.5.0",
-          "@gasboost/client": "0.7.0",
+          "@gasboost/app": authApp.devDependencies["@gasboost/app"],
+          "@gasboost/client": authApp.devDependencies["@gasboost/client"],
+          "@types/node": "^26.4.1",
+          "@types/google-apps-script": "^2.0.13",
           "@gasboost/auth": `file:${tarballs.get("@gasboost/auth")}`,
           "@gasboost/auth-app": `file:${tarballs.get("@gasboost/auth-app")}`,
           "@gasboost/auth-client": `file:${tarballs.get("@gasboost/auth-client")}`,
@@ -307,9 +310,9 @@ try {
           strict: true,
           esModuleInterop: true,
           skipLibCheck: true,
-          noEmit: true,
+          types: ["node", "google-apps-script"],
         },
-        include: ["index.ts"],
+        include: ["index.ts", "trusted-client-service.ts"],
       },
       null,
       2,
@@ -692,13 +695,18 @@ authClient({ remote, storage });
     },
   );
 
+  copyFileSync(
+    join(scriptDirectory, "trusted-client-service.ts"),
+    join(consumerDirectory, "trusted-client-service.ts"),
+  );
   run("pnpm", [
     "exec",
     "tsc",
-    "--noEmit",
     "-p",
     join(consumerDirectory, "tsconfig.json"),
   ]);
+
+  run("node", [join(consumerDirectory, "trusted-client-service.js")]);
 
   process.stdout.write("Auth package smoke test passed.\n");
 } finally {

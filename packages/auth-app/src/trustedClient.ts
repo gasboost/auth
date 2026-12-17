@@ -28,6 +28,32 @@ function field(value: unknown, key: string): unknown {
     : undefined;
 }
 
+const maxBodyLength = 65_536;
+const maxDepth = 32;
+
+// Bound the work before JSON.parse allocates the object tree. Leave syntax
+// validation to JSON.parse and ignore brackets inside escaped JSON strings.
+function withinLimits(body: string): boolean {
+  if (body.length > maxBodyLength) return false;
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < body.length; i++) {
+    const char = body[i];
+    if (quoted && char === "\\") {
+      i++;
+    } else if (char === '"') {
+      quoted = !quoted;
+    } else if (!quoted) {
+      if (char === "[" || char === "{") {
+        if (++depth > maxDepth) return false;
+      } else if (char === "]" || char === "}") {
+        if (--depth < 0) return false;
+      }
+    }
+  }
+  return true;
+}
+
 export function clientAuthentication(auth: {
   trustedClient: Pick<TrustedClientVerifier, "verify">;
 }): AppsScriptMiddleware<Record<never, never>, ClientAuthState> {
@@ -37,7 +63,9 @@ export function clientAuthentication(auth: {
 
     let metadata: unknown;
     try {
-      metadata = field(invocation.request.json(), "metadata");
+      const body = invocation.request.text();
+      if (!withinLimits(body)) unauthorized();
+      metadata = field(JSON.parse(body), "metadata");
     } catch {
       unauthorized();
     }

@@ -44,7 +44,7 @@
     "@gasboost/realtime-firebase": "^0.2.0"
   },
   "devDependencies": {
-    "@gasboost/app": "^5.5.0",
+    "@gasboost/app": "5.7.0",
     "@gasboost/auth-app": "workspace:*",
     "@gasboost/auth-client": "workspace:*",
     "@gasboost/client": "^0.6.0",

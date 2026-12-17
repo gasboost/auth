@@ -389,10 +389,14 @@ SignIn / SignUp / restoreSession の User は `id`, `name`, 設定した `data` 
 
 ## GAS バックエンド専用のサービス間認証
 
+呼び出し側に `pnpm add @gasboost/client@0.8.0 @gasboost/auth-client` で導入します。
+受信側には `@gasboost/app` 5.7.0 以上（5.x）が必要です。旧版の client には
+`@gasboost/client/service` がないため、0.8.0 以上（0.8.x）を指定してください。
+
 `@gasboost/auth-client/service` から同期の MetadataProvider を取得できます。
 `clientMetadataProvider({ id, token })` は `{ client: { id, token } }` を返し、
 `trustedUserMetadataProvider(() => context.state.get("principal").userId)` は
 呼び出しごとに認証済み Context を参照して `{ auth: { userId } }` を返します。
-リクエストごとに生成し、外部入力や per-call metadata で上書きさせないでください。
+Provider は userId の出所を保証しません。リクエストごとに生成し、外部入力や per-call metadata で上書きさせないでください。
 トークンをブラウザのコードやログに含めないでください。
 [送受信の例と信頼境界](https://github.com/gasboost/auth/tree/main/packages/auth-app#gas-間で認証済みユーザーを引き継ぐ)

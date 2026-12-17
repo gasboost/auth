@@ -143,3 +143,48 @@ it("requires prior client authentication both statically and at runtime", () => 
   );
   expect(() => app.callPost(post({ client, auth }))).toThrow(denied);
 });
+
+it("rejects oversized and deeply nested bodies before parsing or verification", () => {
+  const { app, receiver, roles } = setup();
+  const verify = vi.spyOn(receiver.trustedClient, "verify");
+  const event = post({ client, auth });
+  const envelope = event.postData.contents;
+  const parse = vi.spyOn(JSON, "parse");
+  try {
+    for (const body of [
+      envelope.padEnd(65_537),
+      JSON.stringify({
+        input: "x".repeat(1_000_000),
+        metadata: { client, auth },
+      }),
+      envelope.replace(
+        '{"userId":"mallory"}',
+        "[".repeat(32) + "0" + "]".repeat(32),
+      ),
+      envelope.replace(
+        '{"userId":"mallory"}',
+        '{"a":'.repeat(32) + "0" + "}".repeat(32),
+      ),
+    ]) {
+      event.postData.contents = body;
+      expect(() => app.callPost(event)).toThrow(denied);
+    }
+    expect(parse).not.toHaveBeenCalled();
+  } finally {
+    parse.mockRestore();
+  }
+  expect(verify).not.toHaveBeenCalled();
+  expect(roles).not.toHaveBeenCalled();
+});
+
+it("accepts the exact size and depth limits and ignores quoted brackets", () => {
+  const { app } = setup();
+  const event = post({ client, auth });
+  let input: unknown = '"\\[{'.repeat(50);
+  for (let i = 0; i < 31; i++) input = [input];
+  event.postData.contents = JSON.stringify({
+    input,
+    metadata: { client, auth },
+  }).padEnd(65_536);
+  expect(app.callPost(event)).toBe(output);
+});

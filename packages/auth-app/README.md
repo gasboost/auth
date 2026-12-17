@@ -575,8 +575,17 @@ User は `id`, `name`, 設定した `data`、Session は `id`, `userId`, `create
 ## GAS 間で認証済みユーザーを引き継ぐ
 
 同じ業務システム内で、呼び出し元が認証したユーザーを受信側でも信頼するときに使います。
-以下は [app#90](https://github.com/gasboost/app/issues/90) のサービス API
-（`@gasboost/app` 5.7.0、`@gasboost/client` 0.8.0）を使う例です。
+サービス API には受信側の `@gasboost/app` 5.7.0 以上（5.x）と
+呼び出し側の `@gasboost/client` 0.8.0 以上（0.8.x）が必要です。
+従来のセッション認証用の peerDependencies は旧版も許容するため、サービス間通信を使う場合は
+次のように最低バージョンを明示して導入してください。
+
+```sh
+# Expense
+pnpm add @gasboost/app@5.7.0 @gasboost/auth @gasboost/auth-app zod
+# Workflow
+pnpm add @gasboost/client@0.8.0 @gasboost/auth-client
+```
 
 ### 受信側（Expense）
 
@@ -661,6 +670,8 @@ const expense = expenses.call("createExpense", { amount: 5000 });
 
 - 送信先は固定の HTTPS URL に限定します。クライアントをリクエスト間で共有せず、
   認証済み Context だけから userId を取得します。入力、クエリ、転送元の metadata を信用しないでください。
+- `trustedUserMetadataProvider` はコールバックが返す文字列の出所を検証できません。
+  別リクエストの principal をキャッシュしたり、外部入力から userId を作ったりしないでください。
 - Provider は後勝ちです。認証用の 2 つを最後に置き、任意の Provider や per-call metadata を受け付けないでください。
   業務入力には認証情報を含めません。既存のセッション用 `metadata["@gasboost/auth"].token` とは別経路です。
 - 引き継ぐのは userId だけです。PAT のスコープは伝播しません。権限が拡大しないよう、
@@ -668,6 +679,9 @@ const expense = expenses.call("createExpense", { amount: 5000 });
 
 ### 信頼境界と制約
 
+- POST 本文全体の上限は 65,536 UTF-16 コード単位（JavaScript の `string.length`）です。
+  JSON のオブジェクトと配列はルートを含めて最大 32 階層です。超過時は JSON 解析前に
+  `UNAUTHORIZED` で拒否します。GAS が本文を受信するコストは残ります。
 - `client` は `{ id, token }`、`auth` は `{ userId }` のみを受け付けます。
   id は英数字と `._-` の ASCII 1〜128 文字、token は空白を除く表示可能な ASCII 32〜512 文字、
   userId は空白・制御文字を除く 1〜256 文字です。
