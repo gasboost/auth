@@ -1,3 +1,7 @@
+import {
+  TrustedClientVerifier,
+  type TrustedClient,
+} from "./api/TrustedClientVerifier";
 import type { UserDataProvider } from "./api/UserData";
 import { AppsScriptAuthAccount } from "./api/AppsScriptAuthAccount";
 import { AppsScriptAuthPat } from "./api/AppsScriptAuthPat";
@@ -49,6 +53,7 @@ type AppsScriptAuthConfig<
   hooks?: AuthHooks<THookResult>;
   user?: { data: UserDataProvider<TData> };
   pat?: TPat;
+  trustedClients?: readonly TrustedClient[];
 };
 
 type AppsScriptAuthPasswordApi<TEmailPassword> = TEmailPassword extends {
@@ -85,6 +90,8 @@ export class AppsScriptAuth<
 
   public readonly account: AppsScriptAuthAccount;
 
+  public readonly trustedClient: TrustedClientVerifier;
+
   public readonly pat: PatApi<TPat>;
 
   constructor({
@@ -96,7 +103,13 @@ export class AppsScriptAuth<
     hooks,
     user,
     pat,
+    trustedClients = [],
   }: AppsScriptAuthConfig<TEmailPassword, THookResult, TData, TPat>) {
+    this.trustedClient = new TrustedClientVerifier(
+      trustedClients,
+      runtime.utilities,
+    );
+
     if (pat?.enabled && !repository.pat) {
       throw new Error("PAT authentication requires a PAT repository");
     }

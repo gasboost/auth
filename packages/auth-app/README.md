@@ -571,3 +571,123 @@ User は `id`, `name`, 設定した `data`、Session は `id`, `userId`, `create
 `user.accounts` / `account.identity` / Domain のメソッドは公開レスポンスに含まれません。
 `authentication(auth)` が state に保存する Session も同じ公開フィールドを持ちます。
 `user.data` と `hooks` の公開内容は Consumer が管理します。ハンドラー側のフィルタ設定は不要です。
+
+## GAS 間で認証済みユーザーを引き継ぐ
+
+同じ業務システム内で、呼び出し元が認証したユーザーを受信側でも信頼するときに使います。
+サービス API には受信側の `@gasboost/app` 5.7.0 以上（5.x）と
+呼び出し側の `@gasboost/client` 0.8.0 以上（0.8.x）が必要です。
+従来のセッション認証用の peerDependencies は旧版も許容するため、サービス間通信を使う場合は
+次のように最低バージョンを明示して導入してください。
+
+```sh
+# Expense
+pnpm add @gasboost/app@5.7.0 @gasboost/auth @gasboost/auth-app zod
+# Workflow
+pnpm add @gasboost/client@0.8.0 @gasboost/auth-client
+```
+
+### 受信側（Expense）
+
+`config` は既存の AppsScriptAuth 設定、`service` は Expense の
+AppsScriptAuthorization です。初期化時に DB を読み込まないようにします。
+公開する操作だけを Router に登録します。
+
+```ts
+import {
+  AppsScript,
+  AppsScriptRouter,
+  type AppsScriptPostRequest,
+} from "@gasboost/app";
+import { AppsScriptAuth } from "@gasboost/auth";
+import {
+  authErrorHandler,
+  clientAuthentication,
+  trustedUserAuthentication,
+  authorization,
+} from "@gasboost/auth-app";
+import { z } from "zod";
+
+const auth = new AppsScriptAuth({
+  ...config,
+  trustedClients: [{ id: "workflow", tokenHash: WORKFLOW_TOKEN_HASH }],
+});
+
+const router = new AppsScriptRouter<AppsScriptPostRequest>().route(
+  "createExpense",
+  {
+    input: z.object({ amount: z.number().int().positive() }),
+    handle({ amount }, context) {
+      const principal = context.state.get("principal");
+      const db = createDbForPrincipal(principal);
+      return saveExpense(db, { amount, ownerId: principal.userId });
+    },
+  },
+  [
+    authErrorHandler(),
+    clientAuthentication(auth),
+    trustedUserAuthentication(),
+    authorization(service, { expense: ["create"] }),
+  ],
+);
+export type ExpenseRouter = typeof router;
+
+new AppsScript().post((request, context) =>
+  router.dispatch(request.query("rpc"), request, context),
+);
+```
+
+`authErrorHandler()` をルート内の先頭に置くと、Router は認証失敗を一律
+`UNAUTHORIZED`、認可失敗を `FORBIDDEN` として返します。
+`clientAuthentication` は POST の JSON 本文から `metadata.client` を検証し、
+`trustedClientId` を state に設定します。`trustedUserAuthentication` はその検証を必須とし、
+同じ本文の `metadata.auth.userId` から `{ userId, permissions: null }` を設定します。
+ユーザーの存在確認は行いません。現在の権限を既存の認可で確認し、
+業務側の `createDbForPrincipal` で SheetDB に principal と RLS ポリシーを渡してから
+`saveExpense` で保存します。認証前のグローバル middleware で DB アクセスや preload を行わないでください。
+
+### 呼び出し元（Workflow）
+
+```ts
+import { MicroServiceClient } from "@gasboost/client/service";
+import {
+  clientMetadataProvider,
+  trustedUserMetadataProvider,
+} from "@gasboost/auth-client/service";
+import type { ExpenseRouter } from "@example/expense";
+
+// 認証済みリクエストの handler 内で生成
+const expenses = new MicroServiceClient<ExpenseRouter>({
+  url: EXPENSE_URL,
+  queryPath: "rpc",
+  metadataProviders: [
+    clientMetadataProvider({ id: "workflow", token: EXPENSE_TOKEN }),
+    trustedUserMetadataProvider(() => context.state.get("principal").userId),
+  ],
+});
+const expense = expenses.call("createExpense", { amount: 5000 });
+```
+
+- 送信先は固定の HTTPS URL に限定します。クライアントをリクエスト間で共有せず、
+  認証済み Context だけから userId を取得します。入力、クエリ、転送元の metadata を信用しないでください。
+- `trustedUserMetadataProvider` はコールバックが返す文字列の出所を検証できません。
+  別リクエストの principal をキャッシュしたり、外部入力から userId を作ったりしないでください。
+- Provider は後勝ちです。認証用の 2 つを最後に置き、任意の Provider や per-call metadata を受け付けないでください。
+  業務入力には認証情報を含めません。既存のセッション用 `metadata["@gasboost/auth"].token` とは別経路です。
+- 引き継ぐのは userId だけです。PAT のスコープは伝播しません。権限が拡大しないよう、
+  スコープ付き PAT の処理をそのまま委譲しないでください。
+
+### 信頼境界と制約
+
+- POST 本文全体の上限は 65,536 UTF-16 コード単位（JavaScript の `string.length`）です。
+  JSON のオブジェクトと配列はルートを含めて最大 32 階層です。超過時は JSON 解析前に
+  `UNAUTHORIZED` で拒否します。GAS が本文を受信するコストは残ります。
+- `client` は `{ id, token }`、`auth` は `{ userId }` のみを受け付けます。
+  id は英数字と `._-` の ASCII 1〜128 文字、token は空白を除く表示可能な ASCII 32〜512 文字、
+  userId は空白・制御文字を除く 1〜256 文字です。
+- 呼び出し元ごとに十分な乱数（例 32 バイトの乱数の hex 表現）を注入し、
+  受信側にはその文字列の SHA-256（64 桁の hex）だけを注入します。
+  秘密情報や本文、metadata をログに残さず、フロントエンドの成果物に含めないでください。
+- トークンを入手した者や侵害されたクライアントは、任意ユーザーを偽装し、リクエストを再利用できます。
+  漏洩時は該当ハッシュを削除・交換してください。有効期限、リプレイ防止、レート制限はありません。
+  公開 GAS への大量リクエストによる DoS や実行枠の消費は防げません。

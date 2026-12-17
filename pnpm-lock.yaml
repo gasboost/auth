@@ -37,14 +37,14 @@ importers:
         version: link:../auth-client
     devDependencies:
       '@gasboost/app':
-        specifier: ^5.5.0
-        version: 5.5.0
+        specifier: 5.7.0
+        version: 5.7.0
       '@gasboost/auth':
         specifier: workspace:*
         version: link:../auth-core
       '@gasboost/client':
-        specifier: ^0.6.0
-        version: 0.6.0
+        specifier: 0.8.0
+        version: 0.8.0
       '@types/google-apps-script':
         specifier: ^2.0.13
         version: 2.0.13
@@ -52,14 +52,14 @@ importers:
   packages/auth-client:
     devDependencies:
       '@gasboost/app':
-        specifier: ^5.5.0
-        version: 5.5.0
+        specifier: 5.7.0
+        version: 5.7.0
       '@gasboost/auth':
         specifier: workspace:*
         version: link:../auth-core
       '@gasboost/client':
-        specifier: ^0.7.0
-        version: 0.7.0
+        specifier: 0.8.0
+        version: 0.8.0
       '@gasboost/react':
         specifier: ^0.4.0
         version: 0.4.0(react@19.3.1)
@@ -102,8 +102,8 @@ importers:
         version: 0.2.0
     devDependencies:
       '@gasboost/app':
-        specifier: ^5.5.0
-        version: 5.5.0
+        specifier: 5.7.0
+        version: 5.7.0
       '@gasboost/auth-app':
         specifier: workspace:*
         version: link:../auth-app
@@ -195,8 +195,8 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@gasboost/app@5.5.0':
-    resolution: {integrity: sha512-71+KZQn4PoIVgwiJ25WU/sVy8Tq/HcRc26nXggzqNZ1KRQd+nVRUWmMZB3Db2RQt2XQXCCw2rOaJEr9hBTXDug==}
+  '@gasboost/app@5.7.0':
+    resolution: {integrity: sha512-aGm+D0CmPfhsZdBpvOkJ9TAbfZWx6VUK5v4FTTGxtIta+5JrBysedgsmyrD41FyvCWaMvPTnzvajBSFyWf7jqA==}
 
   '@gasboost/auth-client@0.2.0':
     resolution: {integrity: sha512-0NVkO/j1i6rHRgETRZl1+IFjTrZAQOurB+7UUrLaXiaAo+c/O+RtXmy4TCYleDbgw0u9sl9U95gfR7Xi1DpJvg==}
@@ -212,8 +212,8 @@ packages:
   '@gasboost/client@0.6.0':
     resolution: {integrity: sha512-uIokBgyO+/pDWS3d1od+eJp3sRYA2QplqQ7+FzBavV3JeceDt3rAZRLY4XJdAuetaKKG+SjeOOVaA7Z/psfMbg==}
 
-  '@gasboost/client@0.7.0':
-    resolution: {integrity: sha512-Ft2EfKhxbLAbY7ZGZFCN9QqEkFUwILtzmV/YoMm81J9L1q9+SIdHFSg6P+kqziSzAdC1NyaJw8+xxTJYq47lZg==}
+  '@gasboost/client@0.8.0':
+    resolution: {integrity: sha512-wgkFym5JpdWu3qHTLIDEE7kEDlm5Qx1vkNBwV1d+AQGC42nn5Z+bKKQ5QVxpoiAhMcaPDJaQR1GRSeo5ZgDyUw==}
 
   '@gasboost/fake-core@0.1.2':
     resolution: {integrity: sha512-FYicRmQK21hyUV31S1Ed6/GFtReL8Vv96rc3tQhJk3vQ5G+Y31GfCnX78CxuhyS45Gg+tOnkGLzByvK5EP38aQ==}
@@ -1202,7 +1202,7 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@gasboost/app@5.5.0': {}
+  '@gasboost/app@5.7.0': {}
 
   '@gasboost/auth-client@0.2.0(@gasboost/client@0.5.0)':
     optionalDependencies:
@@ -1212,7 +1212,7 @@ snapshots:
 
   '@gasboost/client@0.6.0': {}
 
-  '@gasboost/client@0.7.0': {}
+  '@gasboost/client@0.8.0': {}
 
   '@gasboost/fake-core@0.1.2': {}
 

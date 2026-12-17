@@ -913,3 +913,12 @@ auth.pat.revoke(pat.id);
 `permissions: null` は PAT による追加制限なし、`[]` は許可する Permission が空、配列は許可リストです。`authorization.can(userId, requirement, permissions)` は、評価時点の User の実効権限と許可リストの積集合を既存 Policy で評価します。
 
 平文は発行結果の `token` だけに含まれます。Repository が保存する秘密情報はトークン全体の SHA-256 ダイジェストです。発行には GAS の `Utilities.getUuid()` を 1 回使い、UUID v4 相当の乱数を前提にします。ローテーション時は新規発行、接続設定の更新、動作確認、旧 PAT の失効の順に行います。漏洩が疑われる場合は旧 PAT を先に失効してください。監査では PAT ID を使ってください。
+
+## 信頼済み GAS クライアント
+
+`new AppsScriptAuth({ ...config, trustedClients: [{ id, tokenHash }] })` で、
+クライアントごとに一意の ID と高エントロピーなトークン文字列の SHA-256（64 桁の hex）を渡します。
+`auth.trustedClient.verify(id, token)` は外部ストレージを参照せず同期的に真偽値を返します。
+未設定時は全クライアントを拒否します。検証だけを使う場合は
+`new TrustedClientVerifier(trustedClients, Utilities)` でも生成できます。
+[ユーザーの引き継ぎと制約](https://github.com/gasboost/auth/tree/main/packages/auth-app#gas-間で認証済みユーザーを引き継ぐ)

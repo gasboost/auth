@@ -1,3 +1,7 @@
+export {
+  TrustedClientVerifier,
+  type TrustedClient,
+} from "./api/TrustedClientVerifier";
 export { AppsScriptAuth } from "./AppsScriptAuth";
 export { AppsScriptAuthorization } from "./authorization/AppsScriptAuthorization";
 

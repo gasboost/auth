@@ -91,6 +91,13 @@ jobs:
           registry-url: https://registry.npmjs.org
           cache: pnpm
 
+      - name: Require published GAS service dependencies
+        run: |
+          for package in @gasboost/app @gasboost/client; do
+            version=$(node -p "require('./packages/auth-app/package.json').devDependencies['$package']")
+            test "$(npm view "$package@$version" version --registry=https://registry.npmjs.org)" = "$version"
+          done
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
