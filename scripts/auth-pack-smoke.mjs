@@ -72,13 +72,14 @@ const packages = [
       "authorizationHandlers",
       "handlers",
       "clientAuthentication",
+      "clientAuthorization",
       "trustedUserAuthentication",
       "patAuthentication",
       "patHandlers",
     ],
     peers: {
       "@gasboost/app": "^5.5.0",
-      "@gasboost/auth": "^0.15.0",
+      "@gasboost/auth": "^0.16.0",
     },
   },
   {
@@ -86,7 +87,7 @@ const packages = [
     directory: join(rootDirectory, "packages", "auth-sheetorm"),
     exports: ["SheetOrmAuthRepository", "SheetOrmAuthorizationRepository"],
     peers: {
-      "@gasboost/auth": "^0.15.0",
+      "@gasboost/auth": "^0.15.0 || ^0.16.0",
       "@gasboost/sheetorm": "^3.1.0 || ^4.0.0",
     },
   },
@@ -96,7 +97,7 @@ const packages = [
     exports: ["FirebaseAuthHook", "firebaseAuthHandlers"],
     peers: {
       "@gasboost/app": "^5.2.0",
-      "@gasboost/auth-app": "^0.11.0",
+      "@gasboost/auth-app": "^0.12.0",
     },
   },
 ];
@@ -224,6 +225,13 @@ try {
     throw new Error("Auth Client must keep @gasboost/client an optional peer");
   }
   const packedAuth = readPackedPackageJson(tarballs.get("@gasboost/auth"));
+  const packedApp = readPackedPackageJson(tarballs.get("@gasboost/auth-app"));
+  if (
+    packedApp.dependencies?.["@gasboost/auth-client"] !==
+    `^${packedAuthClient.version}`
+  ) {
+    throw new Error("Auth App must depend on the packed Auth Client release");
+  }
   const packedFirebase = readPackedPackageJson(
     tarballs.get("@gasboost/auth-realtime-firebase"),
   );

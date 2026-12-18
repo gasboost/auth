@@ -11,6 +11,7 @@ import {
   authErrorHandler,
   authorization,
   clientAuthentication,
+  clientAuthorization,
   trustedUserAuthentication,
 } from "../src";
 
@@ -22,15 +23,15 @@ const denied = expect.objectContaining({
   message: "Unauthorized",
 });
 
-function post(metadata: unknown) {
+function post(metadata: unknown, input: unknown = { userId: "mallory" }) {
   return {
     postData: {
-      contents: JSON.stringify({ input: { userId: "mallory" }, metadata }),
+      contents: JSON.stringify({ input, metadata }),
     },
   } as GoogleAppsScript.Events.DoPost;
 }
 
-function setup() {
+function setup(permissions?: readonly string[]) {
   const { config } = publicApiFixture();
   const find = vi.spyOn(config.repository.user, "find");
   const receiver = new AppsScriptAuth({
@@ -38,6 +39,7 @@ function setup() {
     trustedClients: [
       {
         id: client.id,
+        permissions,
         tokenHash:
           "3eb1bd439947eb762998e566ccc2e099c791118b2f40579cc4f7da2b5061b7f9",
       },
@@ -79,7 +81,7 @@ function setup() {
       authorization(service, { expense: ["read"] }),
     ],
   );
-  return { app, handler, roles, find, receiver };
+  return { app, handler, roles, find, receiver, service };
 }
 
 it("uses the provider's principal for current authorization, never the input or a previous request", () => {
@@ -187,4 +189,99 @@ it("accepts the exact size and depth limits and ignores quoted brackets", () => 
     metadata: { client, auth },
   }).padEnd(65_536);
   expect(app.callPost(event)).toBe(output);
+});
+
+const policy = new AuthorizationPolicy({ expense: ["read", "create"] });
+const forbidden = expect.objectContaining({
+  code: "FORBIDDEN",
+  message: "Forbidden",
+});
+
+it("runs service-only handlers without user metadata, principal or storage", () => {
+  const { receiver, find, roles } = setup(["expense:read"]);
+  const handler = vi.fn();
+  const app = new AppsScript().post(
+    (_request, context) => {
+      handler(context.state.get("trustedClientId"));
+      // @ts-expect-error Client authorization cannot supply a user principal.
+      expect(context.state.get("principal")).toBeUndefined();
+      return output;
+    },
+    [
+      authErrorHandler(),
+      clientAuthentication(receiver),
+      clientAuthorization(receiver, policy, { expense: ["read"] }),
+    ],
+  );
+  expect(app.callPost(post({ client }))).toBe(output);
+  expect(handler).toHaveBeenCalledExactlyOnceWith(client.id);
+  expect(roles).not.toHaveBeenCalled();
+  expect(find).not.toHaveBeenCalled();
+});
+
+it("requires authentication before authorization, even for an empty requirement", () => {
+  const { receiver, handler } = setup();
+  const can = vi.spyOn(receiver.trustedClient, "can");
+  const check = clientAuthorization(receiver, policy, {});
+  // @ts-expect-error Client authorization requires ClientAuthState.
+  const unguarded = new AppsScript().post(handler, [check]);
+  expect(() => unguarded.callPost(post({ client }))).toThrow(denied);
+  const app = new AppsScript().post(handler, [
+    authErrorHandler(),
+    clientAuthentication(receiver),
+    check,
+  ]);
+  expect(() =>
+    app.callPost(post({ client: { ...client, token: client.token + "x" } })),
+  ).toThrow(denied);
+  expect(can).not.toHaveBeenCalled();
+  expect(handler).not.toHaveBeenCalled();
+});
+
+it("ignores client identity and grants supplied outside the verified client state", () => {
+  const { receiver, handler } = setup();
+  const can = vi.spyOn(receiver.trustedClient, "can");
+  const app = new AppsScript().post(handler, [
+    authErrorHandler(),
+    clientAuthentication(receiver),
+    clientAuthorization(receiver, policy, { expense: ["read"] }),
+  ]);
+  const forged = { trustedClientId: "admin", permissions: ["expense:read"] };
+  const event = post({ client, ...forged }, forged);
+  expect(() => app.callPost(event)).toThrow(forbidden);
+  expect(can).toHaveBeenCalledExactlyOnceWith(client.id, policy, {
+    expense: ["read"],
+  });
+  expect(handler).not.toHaveBeenCalled();
+});
+
+it("requires independent grants for client and user before delegating", () => {
+  for (const allowedClient of [true, false]) {
+    const { receiver, service, roles, find } = setup(
+      allowedClient ? ["expense:read"] : ["expense:create"],
+    );
+    const handler = vi.fn(() => output);
+    const app = new AppsScript().post(handler, [
+      authErrorHandler(),
+      clientAuthentication(receiver),
+      clientAuthorization(receiver, policy, { expense: ["read"] }),
+      trustedUserAuthentication(),
+      authorization(service, { expense: ["read"] }),
+    ]);
+    const invoke = (userId: string) =>
+      app.callPost(post({ client, auth: { userId } }));
+    expect(() => invoke("bob")).toThrow(forbidden);
+    expect(handler).not.toHaveBeenCalled();
+    if (allowedClient) {
+      expect(() => app.callPost(post({ client }))).toThrow(denied);
+      expect(invoke("alice")).toBe(output);
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(roles.mock.calls).toEqual([["bob"], ["alice"]]);
+    } else {
+      expect(() => invoke("alice")).toThrow(forbidden);
+      expect(handler).not.toHaveBeenCalled();
+      expect(roles).not.toHaveBeenCalled();
+    }
+    expect(find).not.toHaveBeenCalled();
+  }
 });

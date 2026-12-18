@@ -10,12 +10,14 @@ import {
   AppsScriptRpcError,
   MicroServiceClient,
 } from "@gasboost/client/service";
+import { AuthorizationPolicy } from "@gasboost/auth/authorization";
 import { TrustedClientVerifier } from "@gasboost/auth";
 import {
   authentication,
   authErrorHandler,
   authorization,
   clientAuthentication,
+  clientAuthorization,
   trustedUserAuthentication,
 } from "@gasboost/auth-app";
 import { AUTH_METADATA_KEY } from "@gasboost/auth-client/metadata";
@@ -27,8 +29,23 @@ import { z } from "zod";
 
 const token = randomBytes(32).toString("hex");
 const id = "workflow";
+const limitedToken = randomBytes(32).toString("hex");
+const policy = new AuthorizationPolicy({
+  expense: ["create"],
+  service: ["identify"],
+});
 const trustedClient = new TrustedClientVerifier(
-  [{ id, tokenHash: createHash("sha256").update(token).digest("hex") }],
+  [
+    {
+      id,
+      tokenHash: createHash("sha256").update(token).digest("hex"),
+      permissions: ["expense:create", "service:identify"],
+    },
+    {
+      id: "limited",
+      tokenHash: createHash("sha256").update(limitedToken).digest("hex"),
+    },
+  ],
   {
     DigestAlgorithm: { SHA_256: "sha256" },
     computeDigest: (algorithm: string, value: string) =>
@@ -36,21 +53,37 @@ const trustedClient = new TrustedClientVerifier(
   } as unknown as GoogleAppsScript.Utilities.Utilities,
 );
 const service = { can: (userId: string) => userId !== "blocked" };
-const router = new AppsScriptRouter<AppsScriptPostRequest>().route(
-  "createExpense",
-  {
-    input: z.object({ amount: z.number().int().positive() }),
-    handle({ amount }, context) {
-      return { amount, ownerId: context.state.get("principal").userId };
+const router = new AppsScriptRouter<AppsScriptPostRequest>()
+  .route(
+    "createExpense",
+    {
+      input: z.object({ amount: z.number().int().positive() }),
+      handle({ amount }, context) {
+        return { amount, ownerId: context.state.get("principal").userId };
+      },
     },
-  },
-  [
-    authErrorHandler(),
-    clientAuthentication({ trustedClient }),
-    trustedUserAuthentication(),
-    authorization(service, { expense: ["create"] }),
-  ],
-);
+    [
+      authErrorHandler(),
+      clientAuthentication({ trustedClient }),
+      clientAuthorization({ trustedClient }, policy, { expense: ["create"] }),
+      trustedUserAuthentication(),
+      authorization(service, { expense: ["create"] }),
+    ],
+  )
+  .route(
+    "identify",
+    {
+      input: z.object({}),
+      handle(_, context) {
+        return context.state.get("trustedClientId");
+      },
+    },
+    [
+      authErrorHandler(),
+      clientAuthentication({ trustedClient }),
+      clientAuthorization({ trustedClient }, policy, { service: ["identify"] }),
+    ],
+  );
 type ExpenseRouter = typeof router;
 const receiver = new AppsScript().post((request, context) =>
   router.dispatch(request.query("rpc"), request, context),
@@ -64,7 +97,7 @@ Object.assign(globalThis, {
   UrlFetchApp: {
     fetch(url: string, options: { payload: string }) {
       const rpc = new URL(url).searchParams.get("rpc");
-      assert.equal(rpc, "createExpense");
+      assert(rpc === "createExpense" || rpc === "identify");
       const body = receiver.callPost({
         queryString: "rpc=" + rpc,
         pathInfo: "",
@@ -144,6 +177,18 @@ async function submit(app: ReturnType<typeof workflow>, session: string) {
 }
 
 async function main() {
+  // No user provider, session, repository or GAS storage available.
+  const identify = (id: string, token: string) =>
+    new MicroServiceClient<ExpenseRouter>({
+      url: "https://example.com/exec",
+      queryPath: "rpc",
+      metadataProviders: [clientMetadataProvider({ id, token })],
+    }).call("identify", {});
+  assert.equal(identify(id, token), id);
+  assert.throws(() => identify("limited", limitedToken), {
+    code: "FORBIDDEN",
+    message: "Forbidden",
+  });
   const app = workflow(token);
   assert.deepEqual(await submit(app, "s1"), { amount: 5000, ownerId: "alice" });
   assert.deepEqual(await submit(app, "s2"), { amount: 5000, ownerId: "bob" });
