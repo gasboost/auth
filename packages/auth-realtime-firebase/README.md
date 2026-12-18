@@ -1,6 +1,6 @@
 # @gasboost/auth-realtime-firebase
 
-`0.2.0` は `@gasboost/auth@0.7.0` と組み合わせるリリースです。
+`0.6.1` は `@gasboost/auth@0.16.0` と組み合わせるリリースです。
 Sign In / Sign Up 共通の `afterSignIn` と、認証済み Session からの Custom Token 再発行RPCを提供します。
 
 Firebase Authentication integration adapter for `@gasboost/auth`.
@@ -28,7 +28,7 @@ pnpm add \
   @gasboost/realtime-firebase
 ```
 
-`@gasboost/app@^5.2.0` / `@gasboost/auth-app@^0.6.0` は peer dependency です。
+`@gasboost/app@^5.2.0` / `@gasboost/auth-app@^0.12.0` は peer dependency です。
 
 ## Backend
 

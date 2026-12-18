@@ -2,9 +2,13 @@
 const assert = require("node:assert/strict");
 const { createHash, randomBytes } = require("node:crypto");
 const { AppsScript } = require("@gasboost/app");
+const { AuthorizationPolicy } = require("@gasboost/auth/authorization");
 const { TrustedClientVerifier } = require("@gasboost/auth");
 const {
+  authErrorHandler,
+  authorization,
   clientAuthentication,
+  clientAuthorization,
   trustedUserAuthentication,
 } = require("@gasboost/auth-app");
 const {
@@ -22,8 +26,15 @@ const utilities = {
   computeDigest: (algorithm, value) =>
     Array.from(createHash(algorithm).update(value).digest()),
 };
+const clientPolicy = new AuthorizationPolicy({ expense: ["read"] });
 const trustedClient = new TrustedClientVerifier(
-  [{ id, tokenHash: createHash("sha256").update(token).digest("hex") }],
+  [
+    {
+      id,
+      permissions: ["expense:read"],
+      tokenHash: createHash("sha256").update(token).digest("hex"),
+    },
+  ],
   utilities,
 );
 const table = new SheetTable({
@@ -62,7 +73,16 @@ const app = new AppsScript().post(
     });
     return db.table("expenses").find();
   },
-  [clientAuthentication({ trustedClient }), trustedUserAuthentication()],
+  [
+    authErrorHandler(),
+    clientAuthentication({ trustedClient }),
+    clientAuthorization({ trustedClient }, clientPolicy, { expense: ["read"] }),
+    trustedUserAuthentication(),
+    authorization(
+      { can: (userId) => userId === "alice" || userId === "bob" },
+      { expense: ["read"] },
+    ),
+  ],
 );
 const credentials = clientMetadataProvider({ id, token });
 function read(userId) {
@@ -74,3 +94,4 @@ function read(userId) {
 }
 assert.deepEqual(read("alice"), [{ id: "1", owner: "alice" }]);
 assert.deepEqual(read("bob"), [{ id: "2", owner: "bob" }]);
+assert.throws(() => read("blocked"), { code: "FORBIDDEN" });

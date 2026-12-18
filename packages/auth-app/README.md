@@ -582,10 +582,22 @@ User は `id`, `name`, 設定した `data`、Session は `id`, `userId`, `create
 
 ```sh
 # Expense
-pnpm add @gasboost/app@5.7.0 @gasboost/auth @gasboost/auth-app zod
+pnpm add @gasboost/app@5.7.0 @gasboost/auth@^0.16.0 @gasboost/auth-app@^0.12.0 zod
 # Workflow
-pnpm add @gasboost/client@0.8.0 @gasboost/auth-client
+pnpm add @gasboost/client@0.8.0 @gasboost/auth-client@^0.9.0
 ```
+
+### クライアント認可を導入する場合
+
+既存の認証だけを使うルートは移行不要です。`clientAuthorization` を登録したルートだけが
+クライアント権限を確認します。導入時は受信側の `trustedClients` に必要な `permissions` を
+明示してください。省略時の権限は空です。空の要求 `{}` は認証済みの全クライアントが満たすため、
+制限したい操作には具体的な権限を指定してください。
+
+以下の例ではサービス自身が呼ぶ `identify` と、ユーザーを代理する `createExpense` を分けています。
+前者はクライアントの認証・認可だけで実行でき、送信側は `clientMetadataProvider` だけを使います。
+`metadata.auth` は不要で、ユーザーの principal は作りません。後者はクライアントとユーザーの
+双方が独立に許可された場合だけ実行します。一方の権限で他方の不足を補うことはできません。
 
 ### 受信側（Expense）
 
@@ -600,36 +612,64 @@ import {
   type AppsScriptPostRequest,
 } from "@gasboost/app";
 import { AppsScriptAuth } from "@gasboost/auth";
+import { AuthorizationPolicy } from "@gasboost/auth/authorization";
 import {
   authErrorHandler,
   clientAuthentication,
+  clientAuthorization,
   trustedUserAuthentication,
   authorization,
 } from "@gasboost/auth-app";
 import { z } from "zod";
 
+const policy = new AuthorizationPolicy({
+  service: ["identify"],
+  expense: ["create"],
+});
 const auth = new AppsScriptAuth({
   ...config,
-  trustedClients: [{ id: "workflow", tokenHash: WORKFLOW_TOKEN_HASH }],
+  trustedClients: [
+    {
+      id: "workflow",
+      tokenHash: WORKFLOW_TOKEN_HASH,
+      permissions: ["service:identify", "expense:create"],
+    },
+  ],
 });
 
-const router = new AppsScriptRouter<AppsScriptPostRequest>().route(
-  "createExpense",
-  {
-    input: z.object({ amount: z.number().int().positive() }),
-    handle({ amount }, context) {
-      const principal = context.state.get("principal");
-      const db = createDbForPrincipal(principal);
-      return saveExpense(db, { amount, ownerId: principal.userId });
+const router = new AppsScriptRouter<AppsScriptPostRequest>()
+  .route(
+    "identify",
+    {
+      input: z.object({}),
+      handle(_, context) {
+        return context.state.get("trustedClientId");
+      },
     },
-  },
-  [
-    authErrorHandler(),
-    clientAuthentication(auth),
-    trustedUserAuthentication(),
-    authorization(service, { expense: ["create"] }),
-  ],
-);
+    [
+      authErrorHandler(),
+      clientAuthentication(auth),
+      clientAuthorization(auth, policy, { service: ["identify"] }),
+    ],
+  )
+  .route(
+    "createExpense",
+    {
+      input: z.object({ amount: z.number().int().positive() }),
+      handle({ amount }, context) {
+        const principal = context.state.get("principal");
+        const db = createDbForPrincipal(principal);
+        return saveExpense(db, { amount, ownerId: principal.userId });
+      },
+    },
+    [
+      authErrorHandler(),
+      clientAuthentication(auth),
+      clientAuthorization(auth, policy, { expense: ["create"] }),
+      trustedUserAuthentication(),
+      authorization(service, { expense: ["create"] }),
+    ],
+  );
 export type ExpenseRouter = typeof router;
 
 new AppsScript().post((request, context) =>
@@ -640,7 +680,10 @@ new AppsScript().post((request, context) =>
 `authErrorHandler()` をルート内の先頭に置くと、Router は認証失敗を一律
 `UNAUTHORIZED`、認可失敗を `FORBIDDEN` として返します。
 `clientAuthentication` は POST の JSON 本文から `metadata.client` を検証し、
-`trustedClientId` を state に設定します。`trustedUserAuthentication` はその検証を必須とし、
+`trustedClientId` を state に設定します。`clientAuthorization` はこの ID と受信側の静的設定だけを使い、
+業務入力や metadata の権限を採用しません。未認証なら `UNAUTHORIZED`、要求した権限が一つでも
+不足すれば `FORBIDDEN` で停止し、後続の middleware や handler は呼びません。
+`trustedUserAuthentication` はその検証を必須とし、
 同じ本文の `metadata.auth.userId` から `{ userId, permissions: null }` を設定します。
 ユーザーの存在確認は行いません。現在の権限を既存の認可で確認し、
 業務側の `createDbForPrincipal` で SheetDB に principal と RLS ポリシーを渡してから
@@ -689,5 +732,6 @@ const expense = expenses.call("createExpense", { amount: 5000 });
   受信側にはその文字列の SHA-256（64 桁の hex）だけを注入します。
   秘密情報や本文、metadata をログに残さず、フロントエンドの成果物に含めないでください。
 - トークンを入手した者や侵害されたクライアントは、任意ユーザーを偽装し、リクエストを再利用できます。
+  クライアント認可を導入しても、そのクライアントに許可した操作では偽装のリスクが残ります。
   漏洩時は該当ハッシュを削除・交換してください。有効期限、リプレイ防止、レート制限はありません。
   公開 GAS への大量リクエストによる DoS や実行枠の消費は防げません。

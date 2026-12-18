@@ -1,5 +1,10 @@
 import type { AppsScriptMiddleware } from "@gasboost/app";
 import type { TrustedClientVerifier } from "@gasboost/auth";
+import type {
+  AuthorizationPolicy,
+  PermissionRequirement,
+  PermissionStatement,
+} from "@gasboost/auth/authorization";
 import { AuthError, AUTH_ERROR_CODES } from "@gasboost/auth/errors";
 
 import type { AuthState } from "./AuthState";
@@ -81,6 +86,26 @@ export function clientAuthentication(auth: {
     }
     context.state.set("trustedClientId", id);
     context.state.set(userClaim, field(metadata, "auth"));
+    return next();
+  };
+}
+
+export function clientAuthorization<
+  const TStatement extends PermissionStatement,
+>(
+  auth: { trustedClient: Pick<TrustedClientVerifier, "can"> },
+  policy: AuthorizationPolicy<TStatement, string>,
+  requirement: NoInfer<PermissionRequirement<TStatement>>,
+): AppsScriptMiddleware<ClientAuthState, ClientAuthState> {
+  return (context, next) => {
+    const id = context.state.get("trustedClientId");
+    if (!id) unauthorized();
+    if (auth.trustedClient.can(id, policy, requirement) !== true) {
+      throw new AuthError({
+        code: AUTH_ERROR_CODES.FORBIDDEN,
+        message: "Forbidden",
+      });
+    }
     return next();
   };
 }

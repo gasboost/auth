@@ -1,5 +1,6 @@
 import { NodeUtilities } from "@gasboost/fake-node";
 import { expect, it, vi } from "vitest";
+import { AuthorizationPolicy } from "../src/authorization";
 import { TrustedClientVerifier } from "../src";
 
 const token = "0123456789abcdef0123456789abcdef";
@@ -64,4 +65,99 @@ it("does not expose credentials from digest errors", () => {
   expect(
     new TrustedClientVerifier([{ id, tokenHash }], utilities).verify(id, token),
   ).toBe(false);
+});
+
+const policy = new AuthorizationPolicy({
+  inventory: ["read", "reserve", "delete"],
+  orders: ["read"],
+}).linkRole("manager", { inventory: ["delete"] });
+
+it("copies static grants, filters by policy and requires every action", () => {
+  const permissions = [
+    "inventory:read",
+    "inventory:reserve",
+    "orders:read",
+    "inventory:unknown",
+    "manager",
+    "inventory:*",
+  ];
+  const verifier = new TrustedClientVerifier(
+    [{ id, tokenHash, permissions }],
+    new NodeUtilities(),
+  );
+  permissions.splice(0, permissions.length, "inventory:delete");
+  expect(verifier.verify(id, token)).toBe(true);
+  expect(verifier.resolve(id, policy)).toEqual([
+    "inventory:read",
+    "inventory:reserve",
+    "orders:read",
+  ]);
+  expect(verifier.can(id, policy, { inventory: ["read"] })).toBe(true);
+  expect(
+    verifier.can(id, policy, {
+      inventory: ["read", "reserve"],
+      orders: ["read"],
+    }),
+  ).toBe(true);
+  expect(verifier.can(id, policy, { inventory: ["read", "delete"] })).toBe(
+    false,
+  );
+  // @ts-expect-error Runtime callers cannot request unrecognized actions.
+  expect(verifier.can(id, policy, { inventory: ["unknown"] })).toBe(false);
+  // @ts-expect-error Runtime callers cannot request unrecognized resources.
+  expect(verifier.can(id, policy, { missing: ["read"] })).toBe(false);
+});
+
+it("distinguishes an unregistered client from a client with no grants", () => {
+  const verifier = new TrustedClientVerifier(
+    [{ id, tokenHash }],
+    new NodeUtilities(),
+  );
+  expect(verifier.verify(id, token)).toBe(true);
+  expect(verifier.resolve(id, policy)).toEqual([]);
+  expect(verifier.can(id, policy, {})).toBe(true);
+  expect(verifier.can(id, policy, { inventory: [] })).toBe(true);
+  expect(verifier.can(id, policy, { inventory: ["read"] })).toBe(false);
+  expect(verifier.resolve("missing", policy)).toBeNull();
+  expect(verifier.can("missing", policy, {})).toBe(false);
+  expect(verifier.can("missing", policy, { inventory: ["read"] })).toBe(false);
+});
+
+it("rejects malformed permission settings without disclosing their contents", () => {
+  for (const permissions of [
+    null,
+    {},
+    token,
+    [null],
+    [1],
+    [""],
+    ["  "],
+    [token, {}],
+    Array(1),
+  ]) {
+    expect(
+      () =>
+        new TrustedClientVerifier(
+          [{ id, tokenHash, permissions: permissions as string[] }],
+          new NodeUtilities(),
+        ),
+    ).toThrow(/^Invalid trusted client configuration$/);
+  }
+});
+
+it("does not treat malformed requirements as empty grants", () => {
+  const verifier = new TrustedClientVerifier(
+    [{ id, tokenHash }],
+    new NodeUtilities(),
+  );
+  for (const invalid of [
+    null,
+    [],
+    "",
+    new Date(),
+    { inventory: "" },
+    { inventory: null },
+  ]) {
+    expect(verifier.can(id, policy, invalid as never)).toBe(false);
+  }
 });

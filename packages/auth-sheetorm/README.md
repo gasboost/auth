@@ -1,6 +1,6 @@
 # @gasboost/auth-sheetorm
 
-0.7 は `@gasboost/auth@^0.15.0` と組み合わせてください。Repository は CRUD と transaction の結果を同期的に返します。
+0.7.1 は `@gasboost/auth@^0.15.0 || ^0.16.0` と組み合わせてください。Repository は CRUD と transaction の結果を同期的に返します。
 `@gasboost/sheetorm` の peer 依存は `^3.1.0 || ^4.0.0` です。
 
 `@gasboost/auth` の Repository を `@gasboost/sheetorm` で実装する adapter package です。

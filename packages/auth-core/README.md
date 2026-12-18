@@ -922,3 +922,33 @@ auth.pat.revoke(pat.id);
 未設定時は全クライアントを拒否します。検証だけを使う場合は
 `new TrustedClientVerifier(trustedClients, Utilities)` でも生成できます。
 [ユーザーの引き継ぎと制約](https://github.com/gasboost/auth/tree/main/packages/auth-app#gas-間で認証済みユーザーを引き継ぐ)
+
+### クライアントの静的権限（0.16.0 以降）
+
+```ts
+import { TrustedClientVerifier } from "@gasboost/auth";
+import { AuthorizationPolicy } from "@gasboost/auth/authorization";
+
+const policy = new AuthorizationPolicy({ inventory: ["read", "reserve"] });
+const trustedClients = [
+  {
+    id: "sales",
+    tokenHash: SALES_TOKEN_HASH,
+    permissions: ["inventory:read", "inventory:reserve"],
+  },
+];
+const verifier = new TrustedClientVerifier(trustedClients, Utilities);
+const requirement = { inventory: ["read", "reserve"] } as const;
+const allowed =
+  verifier.verify(id, token) && verifier.can(id, policy, requirement);
+```
+
+同じ配列を `new AppsScriptAuth({ ...config, trustedClients })` に渡すと
+`auth.trustedClient` からも利用できます。設定は構築時にコピーします。
+`permissions` を省略した場合は空配列です。配列以外の値、文字列以外の要素、空文字や空白だけの要素は構築時に拒否します。
+
+`resolve(id, policy)` は Policy に定義された明示的な権限だけを返します。未知の ID は `null` です。
+`can(id, policy, requirement)` は要求したすべての権限がある場合だけ許可します。
+未知の ID や未知の権限は拒否します。空の要求 `{}` は登録済みの全クライアントが満たします。
+どちらも ID の所有者を認証する機能はないため、必ず先に `verify` を実行してください。
+権限取得に DB や外部サービスは使いません。Role、ワイルドカード、ユーザーの権限は適用しません。
