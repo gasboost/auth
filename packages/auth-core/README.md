@@ -57,6 +57,29 @@ passwordReset: {
 
 ## Concepts
 
+### 認証方式の動的な有効設定
+
+`emailPassword` と `appsScript` の `enabled` / `isSignupEnabled` には同期関数を渡せます。
+
+```ts
+const auth = new AppsScriptAuth({
+  ...config,
+  appsScript: {
+    enabled: () => configRepository.find().appsScriptEnabled,
+    isSignupEnabled: false,
+  },
+  emailPassword: {
+    enabled: () => configRepository.find().emailPasswordEnabled,
+    isSignupEnabled: false,
+    pepper,
+  },
+});
+```
+
+関数は `AppsScriptAuth` の構築時には呼ばれず、サインイン、サインアップ、登録、アカウント追加などで設定が必要になったときに評価されます。`registration.methods` の読み取りでも現在の設定を評価します。操作間の結果はキャッシュしません。`enabled` が false のときは、サインアップ判定で `isSignupEnabled` を読みません。関数は boolean を返す必要があり、例外や不正な戻り値はそのまま失敗になります。
+
+設定 DB の初期化順序と初期値は利用側で管理してください。DB アクセスを減らす場合は、リクエスト単位の preload などを利用側で行います。非同期関数は利用できません。
+
 認証 Identity と Application User は直接同一視しません。
 
 ```text

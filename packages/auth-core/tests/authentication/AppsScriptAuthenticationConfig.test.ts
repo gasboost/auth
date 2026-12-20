@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { AppsScriptAuthenticationConfig } from "../../src/authentication/AppsScriptAuthentication";
 
@@ -57,5 +57,39 @@ describe("AppsScriptAuthenticationConfig", () => {
     });
 
     expect(() => config.ensureSignUpEnabled()).not.toThrow();
+  });
+
+  it("設定を構築時に評価せず、操作ごとに再評価する", () => {
+    let enabled = false;
+    const provider = vi.fn(() => enabled);
+    const signup = vi.fn(() => true);
+    const config = new AppsScriptAuthenticationConfig({
+      enabled: provider,
+      isSignupEnabled: signup,
+    });
+    expect(provider).not.toHaveBeenCalled();
+    expect(() => config.ensureSignUpEnabled()).toThrow(
+      "authentication is disabled",
+    );
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect(signup).not.toHaveBeenCalled();
+    enabled = true;
+    config.ensureSignUpEnabled();
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(signup).toHaveBeenCalledTimes(1);
+  });
+
+  it("provider の例外と不正な戻り値を伝播する", () => {
+    const error = new Error("settings unavailable");
+    const throwing = new AppsScriptAuthenticationConfig({
+      enabled: () => {
+        throw error;
+      },
+    });
+    expect(() => throwing.ensureSignInEnabled()).toThrow(error);
+    const invalid = new AppsScriptAuthenticationConfig({
+      enabled: (() => "true") as unknown as () => boolean,
+    });
+    expect(() => invalid.ensureSignInEnabled()).toThrow(TypeError);
   });
 });

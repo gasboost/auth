@@ -1,6 +1,6 @@
 {
   "name": "@gasboost/auth-realtime-firebase",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Firebase Authentication integration adapter for @gasboost/auth.",
   "keywords": [
     "google-apps-script",

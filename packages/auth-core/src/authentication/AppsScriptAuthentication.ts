@@ -4,25 +4,31 @@ import { User } from "../domain/User";
 import { AppsScriptIdentity } from "../identity/AppsScriptIdentity";
 import type { AppsScriptAuthRepository } from "../storage/AppsScriptAuthRepository";
 import type { Authentication } from "./Authentication";
+import { resolveEnabled, type EnabledSetting } from "./resolveEnabled";
 
 export type AppsScriptAuthenticationOptions = {
-  enabled?: boolean;
-  isSignupEnabled?: boolean;
+  enabled?: EnabledSetting;
+  isSignupEnabled?: EnabledSetting;
 };
 
 export class AppsScriptAuthenticationConfig {
-  public readonly enabled: boolean;
-  public readonly isSignupEnabled: boolean;
+  private readonly enabledSetting: EnabledSetting;
+  private readonly signupSetting: EnabledSetting;
 
   constructor({
     enabled = false,
     isSignupEnabled = true,
-  }: {
-    enabled?: boolean;
-    isSignupEnabled?: boolean;
-  }) {
-    this.enabled = enabled;
-    this.isSignupEnabled = isSignupEnabled;
+  }: AppsScriptAuthenticationOptions) {
+    this.enabledSetting = enabled;
+    this.signupSetting = isSignupEnabled;
+  }
+
+  public get enabled(): boolean {
+    return resolveEnabled(this.enabledSetting);
+  }
+
+  public get isSignupEnabled(): boolean {
+    return resolveEnabled(this.signupSetting);
   }
 
   public ensureSignInEnabled(): void {

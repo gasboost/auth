@@ -14,6 +14,8 @@ import type { AppsScriptAuthRepository } from "../storage/AppsScriptAuthReposito
 export class AppsScriptAuthRegistration {
   private readonly emailPasswordRegistration?: EmailPasswordRegistration;
   private readonly appsScriptRegistration?: AppsScriptRegistration;
+  private readonly emailPasswordConfig?: EmailPasswordAuthConfig;
+  private readonly appsScriptConfig?: AppsScriptAuthenticationConfig;
 
   public readonly methods: {
     readonly emailPassword: boolean;
@@ -31,11 +33,17 @@ export class AppsScriptAuthRegistration {
     repository: AppsScriptAuthRepository;
     utilities: GoogleAppsScript.Utilities.Utilities;
   }) {
+    this.emailPasswordConfig = emailPassword;
+    this.appsScriptConfig = appsScript;
     this.methods = Object.freeze({
-      emailPassword: !!emailPassword?.enabled,
-      appsScript: !!appsScript?.enabled,
+      get emailPassword() {
+        return emailPassword?.enabled ?? false;
+      },
+      get appsScript() {
+        return appsScript?.enabled ?? false;
+      },
     });
-    if (emailPassword?.enabled) {
+    if (emailPassword) {
       this.emailPasswordRegistration = new EmailPasswordRegistration(
         repository,
         utilities,
@@ -43,7 +51,7 @@ export class AppsScriptAuthRegistration {
       );
     }
 
-    if (appsScript?.enabled) {
+    if (appsScript) {
       this.appsScriptRegistration = new AppsScriptRegistration(
         utilities,
         repository,
@@ -52,6 +60,7 @@ export class AppsScriptAuthRegistration {
   }
 
   email(input: EmailPasswordRegistrationInput): UserDTO {
+    this.emailPasswordConfig?.ensureSignInEnabled();
     if (!this.emailPasswordRegistration) {
       throw new Error("Email and password authentication is disabled");
     }
@@ -60,6 +69,7 @@ export class AppsScriptAuthRegistration {
   }
 
   appsScript(input: AppsScriptRegistrationInput): UserDTO {
+    this.appsScriptConfig?.ensureSignInEnabled();
     if (!this.appsScriptRegistration) {
       throw new Error("Apps Script authentication is disabled");
     }

@@ -79,7 +79,7 @@ const packages = [
     ],
     peers: {
       "@gasboost/app": "^5.5.0",
-      "@gasboost/auth": "^0.16.0",
+      "@gasboost/auth": "^0.16.0 || ^0.17.0",
     },
   },
   {
@@ -87,7 +87,7 @@ const packages = [
     directory: join(rootDirectory, "packages", "auth-sheetorm"),
     exports: ["SheetOrmAuthRepository", "SheetOrmAuthorizationRepository"],
     peers: {
-      "@gasboost/auth": "^0.15.0 || ^0.16.0",
+      "@gasboost/auth": "^0.15.0 || ^0.16.0 || ^0.17.0",
       "@gasboost/sheetorm": "^3.1.0 || ^4.0.0",
     },
   },
@@ -411,8 +411,8 @@ const serverAuth = new AppsScriptAuth({
   user: { data: ({ user }) => ({ permissions: ["staff:read"], employeeId: user.id }) },
   hooks: { afterSignIn: firebaseHook.afterSignIn },
   appsScript: {
-    enabled: true,
-    isSignupEnabled: true,
+    enabled: () => true,
+    isSignupEnabled: () => true,
   },
 
   runtime: {

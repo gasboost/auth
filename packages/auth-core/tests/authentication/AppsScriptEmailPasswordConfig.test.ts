@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { EmailPasswordAuthConfig } from "../../src/authentication/EmailPasswordAuthentication";
 
@@ -108,6 +108,56 @@ describe("EmailPasswordAuthConfig", () => {
     });
 
     expect(() => config.ensureSignUpEnabled()).not.toThrow();
+  });
+
+  it("動的設定を構築時に読まず、操作ごとに評価して短絡する", () => {
+    let enabled = false;
+    const provider = vi.fn(() => enabled);
+    const signup = vi.fn(() => true);
+    const config = new EmailPasswordAuthConfig({
+      enabled: provider,
+      isSignupEnabled: signup,
+      pepper: "pepper",
+    });
+    expect(provider).not.toHaveBeenCalled();
+    expect(() => config.ensureSignUpEnabled()).toThrow(
+      "authentication is disabled",
+    );
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect(signup).not.toHaveBeenCalled();
+    enabled = true;
+    config.ensureSignUpEnabled();
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(signup).toHaveBeenCalledTimes(1);
+  });
+
+  it("動的設定が有効になったときは空 pepper を拒否する", () => {
+    let enabled = false;
+    const config = new EmailPasswordAuthConfig({
+      enabled: () => enabled,
+      pepper: " ",
+    });
+    expect(() => config.ensureSignInEnabled()).toThrow(
+      "authentication is disabled",
+    );
+    enabled = true;
+    expect(() => config.ensureSignInEnabled()).toThrow("Pepper is required");
+  });
+
+  it("provider の例外と不正な戻り値を伝播する", () => {
+    const error = new Error("settings unavailable");
+    const throwing = new EmailPasswordAuthConfig({
+      enabled: () => {
+        throw error;
+      },
+      pepper: "pepper",
+    });
+    expect(() => throwing.ensureSignInEnabled()).toThrow(error);
+    const invalid = new EmailPasswordAuthConfig({
+      enabled: (() => 1) as unknown as () => boolean,
+      pepper: "pepper",
+    });
+    expect(() => invalid.ensureSignInEnabled()).toThrow(TypeError);
   });
 
   it("Argon2idのデフォルトを使う", () => {
