@@ -111,7 +111,7 @@ describe("AppsScriptAuth", () => {
     expect(auth.signUp.appsScript).toBeTypeOf("function");
   });
 
-  it("emailPasswordが有効なのにpepperが空なら初期化を拒否する", () => {
+  it("emailPasswordが有効でもpepper省略で初期化できる", () => {
     expect(
       () =>
         new AppsScriptAuth({
@@ -122,12 +122,9 @@ describe("AppsScriptAuth", () => {
           },
           emailPassword: {
             enabled: true,
-            pepper: "",
           },
         }),
-    ).toThrow(
-      "Pepper is required when email and password authentication is enabled",
-    );
+    ).not.toThrow();
   });
 
   it("emailPasswordが有効でpepperがあれば初期化できる", () => {

@@ -15,7 +15,7 @@ import { resolveEnabled, type EnabledSetting } from "./resolveEnabled";
 export type EmailPasswordAuthOptions = Partial<Argon2Parameters> & {
   enabled?: EnabledSetting;
   isSignupEnabled?: EnabledSetting;
-  pepper: string;
+  pepper?: string;
   passwordReset?: {
     delivery: PasswordResetDelivery;
     expiresIn?: number;
@@ -38,35 +38,19 @@ export class EmailPasswordAuthConfig {
     passwordReset,
     ...argon2
   }: EmailPasswordAuthOptions) {
-    if (enabled === true && !pepper.trim()) {
-      throw new Error(
-        "Pepper is required when email and password authentication is enabled",
-      );
-    }
-
     this.enabledSetting = enabled;
     this.signupSetting = isSignupEnabled;
-    this.pepper = pepper;
+    this.pepper = pepper ?? "";
     this.argon2 = resolveArgon2Parameters(argon2);
     this.passwordReset = passwordReset;
   }
 
   public get enabled(): boolean {
-    const enabled = resolveEnabled(this.enabledSetting);
-    if (enabled) this.ensurePepper();
-    return enabled;
+    return resolveEnabled(this.enabledSetting);
   }
 
   public get isSignupEnabled(): boolean {
     return resolveEnabled(this.signupSetting);
-  }
-
-  private ensurePepper(): void {
-    if (!this.pepper.trim()) {
-      throw new Error(
-        "Pepper is required when email and password authentication is enabled",
-      );
-    }
   }
 
   public ensureSignInEnabled(): void {
@@ -87,7 +71,6 @@ export class EmailPasswordAuthConfig {
     value: string,
     utilities: GoogleAppsScript.Utilities.Utilities,
   ): Password {
-    this.ensurePepper();
     return new Password(value, utilities, this.pepper, this.argon2);
   }
 
