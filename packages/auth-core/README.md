@@ -57,6 +57,28 @@ passwordReset: {
 
 ## Concepts
 
+### 認証方式の動的な有効設定
+
+`emailPassword` と `appsScript` の `enabled` / `isSignupEnabled` には同期関数を渡せます。
+
+```ts
+const auth = new AppsScriptAuth({
+  ...config,
+  appsScript: {
+    enabled: () => configRepository.find().appsScriptEnabled,
+    isSignupEnabled: false,
+  },
+  emailPassword: {
+    enabled: () => configRepository.find().emailPasswordEnabled,
+    isSignupEnabled: false,
+  },
+});
+```
+
+関数は `AppsScriptAuth` の構築時には呼ばれず、サインイン、サインアップ、登録、アカウント追加などで設定が必要になったときに評価されます。`registration.methods` の読み取りでも現在の設定を評価します。操作間の結果はキャッシュしません。`enabled` が false のときは、サインアップ判定で `isSignupEnabled` を読みません。関数は boolean を返す必要があり、例外や不正な戻り値はそのまま失敗になります。
+
+設定 DB の初期化順序と初期値は利用側で管理してください。DB アクセスを減らす場合は、リクエスト単位の preload などを利用側で行います。非同期関数は利用できません。
+
 認証 Identity と Application User は直接同一視しません。
 
 ```text
@@ -573,23 +595,7 @@ emailPassword: {
 }
 ```
 
-`enabled` が `true` の場合、`pepper` は必須です。
-
-空文字または空白だけの pepper を指定すると `AppsScriptAuth` の初期化時に失敗します。
-
-```ts
-new AppsScriptAuth({
-  // ...
-  emailPassword: {
-    enabled: true,
-    pepper: "",
-  },
-});
-```
-
-```text
-Pepper is required when email and password authentication is enabled
-```
+`pepper` は任意です。省略または空文字では Argon2id の secret を使いません。指定した非空の値は加工せず secret として使用します。
 
 `isSignupEnabled` を `false` にすると Sign In は許可したまま Sign Up だけを無効化できます。
 
@@ -640,7 +646,7 @@ const auth = new AppsScriptAuth({
 
 登録、アカウント追加、リセット時に 16 バイトの salt を生成し、Argon2id v19 のコスト、salt、32 バイトのハッシュを PHC 形式で保存します。GAS の `Utilities.getUuid()` は暗号学的に強い乱数を使う Java の `UUID.randomUUID()` と同等と文書化されており、呼び出しごとに生成する 2 つの UUID を SHA-256 で 16 バイトに縮約して salt にします。照合時には保存済みの PHC の形式とコストを検証し、その値を使います。新規生成の設定を変更しても、範囲内の既存 PHC を照合できます。[Google Apps Script の Utilities](https://developers.google.com/apps-script/reference/utilities/utilities#getuuid) · [Java の UUID.randomUUID()](<https://docs.oracle.com/en/java/javase/26/docs/api/java.base/java/util/UUID.html#randomUUID()>)
 
-`pepper` は Argon2 の secret 入力です。有効化時は必須で、ハッシュと別の場所で管理してください。pepper を変更すると、変更前の値で作成したハッシュは照合できなくなります。
+`pepper` は Argon2id の任意の secret 入力で、ハッシュと別の場所で管理する追加防御策です。省略または空文字なら secret なしでハッシュ生成・照合を行います。既存の pepper 付きハッシュの照合には、作成時と同じ pepper が必要です。設定を削除・変更するだけでは既存ハッシュを移行できません。
 
 | 設定          |               既定値 | 許容範囲              |
 | ------------- | -------------------: | --------------------- |

@@ -10,19 +10,20 @@ import type { User } from "../domain/User";
 import { EmailPasswordIdentity } from "../identity/EmailPasswordIdentity";
 import type { AppsScriptAuthRepository } from "../storage/AppsScriptAuthRepository";
 import type { Authentication } from "./Authentication";
+import { resolveEnabled, type EnabledSetting } from "./resolveEnabled";
 
 export type EmailPasswordAuthOptions = Partial<Argon2Parameters> & {
-  enabled?: boolean;
-  isSignupEnabled?: boolean;
-  pepper: string;
+  enabled?: EnabledSetting;
+  isSignupEnabled?: EnabledSetting;
+  pepper?: string;
   passwordReset?: {
     delivery: PasswordResetDelivery;
     expiresIn?: number;
   };
 };
 export class EmailPasswordAuthConfig {
-  public readonly enabled: boolean;
-  public readonly isSignupEnabled: boolean;
+  private readonly enabledSetting: EnabledSetting;
+  private readonly signupSetting: EnabledSetting;
   public readonly pepper: string;
   public readonly argon2: Readonly<Argon2Parameters>;
   public readonly passwordReset?: {
@@ -37,17 +38,19 @@ export class EmailPasswordAuthConfig {
     passwordReset,
     ...argon2
   }: EmailPasswordAuthOptions) {
-    if (enabled && !pepper.trim()) {
-      throw new Error(
-        "Pepper is required when email and password authentication is enabled",
-      );
-    }
-
-    this.enabled = enabled;
-    this.isSignupEnabled = isSignupEnabled;
-    this.pepper = pepper;
+    this.enabledSetting = enabled;
+    this.signupSetting = isSignupEnabled;
+    this.pepper = pepper ?? "";
     this.argon2 = resolveArgon2Parameters(argon2);
     this.passwordReset = passwordReset;
+  }
+
+  public get enabled(): boolean {
+    return resolveEnabled(this.enabledSetting);
+  }
+
+  public get isSignupEnabled(): boolean {
+    return resolveEnabled(this.signupSetting);
   }
 
   public ensureSignInEnabled(): void {

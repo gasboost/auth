@@ -55,6 +55,41 @@ function createRuntime() {
 }
 
 describe("AppsScriptAuth", () => {
+  it("構築時に設定を読まず、無効化後の認証と登録を止める", () => {
+    let enabled = true;
+    const emailEnabled = vi.fn(() => enabled);
+    const appsScriptEnabled = vi.fn(() => enabled);
+    const repository = createRepository();
+    const auth = new AppsScriptAuth({
+      repository,
+      runtime: createRuntime(),
+      session: { storageType: "cache" },
+      emailPassword: { enabled: emailEnabled, pepper: "pepper" },
+      appsScript: { enabled: appsScriptEnabled },
+    });
+    expect(emailEnabled).not.toHaveBeenCalled();
+    expect(appsScriptEnabled).not.toHaveBeenCalled();
+    enabled = false;
+    expect(() =>
+      auth.signIn.email({
+        email: "user@example.com",
+        password: "password",
+      }),
+    ).toThrow("Email and password authentication is disabled");
+    expect(() => auth.signUp.appsScript({ name: "Taro" })).toThrow(
+      "Apps Script authentication is disabled",
+    );
+    expect(() =>
+      auth.registration.email({
+        name: "Taro",
+        email: "user@example.com",
+        password: "password",
+      }),
+    ).toThrow("Email and password authentication is disabled");
+    expect(repository.account.findByIdentity).not.toHaveBeenCalled();
+    expect(repository.user.create).not.toHaveBeenCalled();
+  });
+
   it("公開APIを生成する", () => {
     const auth = new AppsScriptAuth({
       repository: createRepository(),
@@ -76,7 +111,7 @@ describe("AppsScriptAuth", () => {
     expect(auth.signUp.appsScript).toBeTypeOf("function");
   });
 
-  it("emailPasswordが有効なのにpepperが空なら初期化を拒否する", () => {
+  it("emailPasswordが有効でもpepper省略で初期化できる", () => {
     expect(
       () =>
         new AppsScriptAuth({
@@ -87,12 +122,9 @@ describe("AppsScriptAuth", () => {
           },
           emailPassword: {
             enabled: true,
-            pepper: "",
           },
         }),
-    ).toThrow(
-      "Pepper is required when email and password authentication is enabled",
-    );
+    ).not.toThrow();
   });
 
   it("emailPasswordが有効でpepperがあれば初期化できる", () => {

@@ -17,7 +17,7 @@ export class Password {
   constructor(
     public readonly value: string,
     private readonly utilities: GoogleAppsScript.Utilities.Utilities,
-    private readonly pepper: string,
+    private readonly pepper: string = "",
     parameters: Partial<Argon2Parameters> = {},
   ) {
     this.parameters = resolveArgon2Parameters(parameters);

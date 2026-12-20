@@ -9,6 +9,31 @@ const phc =
   "$argon2id$v=19$m=19456,t=2,p=1$MDEyMzQ1Njc4OWFiY2RlZg$QWwalimCvEOv+3JjOF4100dORPmTWEvQH+ZaiXRO9D4";
 
 describe("Argon2id passwords", () => {
+  it("pepper 省略と空文字を同じ secret なしとして扱う", () => {
+    const utilities = new NodeUtilities();
+    const withoutPepper = new Password("password", utilities);
+    const emptyPepper = new Password("password", utilities, "");
+    const stored = withoutPepper.hash();
+
+    expect(stored.verify(withoutPepper)).toBe(true);
+    expect(stored.verify(emptyPepper)).toBe(true);
+    expect(stored.verify(new Password("password", utilities, "pepper"))).toBe(
+      false,
+    );
+    expect(stored.verify(new Password("wrong", utilities))).toBe(false);
+  });
+
+  it("非空 pepper を加工せず照合に用いる", () => {
+    const utilities = new NodeUtilities();
+    const stored = new Password("password", utilities, " pepper ").hash();
+    expect(stored.verify(new Password("password", utilities, " pepper "))).toBe(
+      true,
+    );
+    expect(stored.verify(new Password("password", utilities, "pepper"))).toBe(
+      false,
+    );
+  });
+
   it("同じパスワードでもハッシュごとに異なるsaltを使う", () => {
     const password = new Password("password", new NodeUtilities(), "pepper");
     const first = password.hash();

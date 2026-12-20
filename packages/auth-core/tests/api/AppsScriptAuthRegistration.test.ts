@@ -52,6 +52,41 @@ function createRegistration({
 }
 
 describe("AppsScriptAuthRegistration", () => {
+  it("methods と登録は現在の設定を評価し、構築時には評価しない", () => {
+    let enabled = false;
+    const provider = vi.fn(() => enabled);
+    const repository = createRepository();
+    const registration = createRegistration({
+      repository,
+      emailPassword: new EmailPasswordAuthConfig({
+        enabled: provider,
+        pepper: "pepper",
+      }),
+      appsScript: new AppsScriptAuthenticationConfig({ enabled: provider }),
+    });
+    expect(provider).not.toHaveBeenCalled();
+    expect(registration.methods.emailPassword).toBe(false);
+    expect(registration.methods.appsScript).toBe(false);
+    enabled = true;
+    expect(registration.methods.emailPassword).toBe(true);
+    expect(registration.methods.appsScript).toBe(true);
+    expect(
+      registration.email({
+        name: "Taro",
+        email: "user@example.com",
+        password: "password123",
+      }),
+    ).toBeInstanceOf(UserDTO);
+    enabled = false;
+    expect(() =>
+      registration.appsScript({
+        name: "Staff",
+        email: "staff@example.com",
+      }),
+    ).toThrow("Apps Script authentication is disabled");
+    expect(repository.user.create).toHaveBeenCalledTimes(1);
+  });
+
   describe("email()", () => {
     const input = {
       name: "Taro",
