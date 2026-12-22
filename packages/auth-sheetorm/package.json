@@ -1,6 +1,6 @@
 {
   "name": "@gasboost/auth-sheetorm",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "SheetORM repository adapter for @gasboost/auth.",
   "keywords": [
     "google-apps-script",

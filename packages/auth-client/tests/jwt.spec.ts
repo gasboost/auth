@@ -1,7 +1,15 @@
+/// <reference types="google-apps-script" />
 import { describe, expect, it, vi } from "vitest";
 import { authClient } from "../src/client/authClient";
 import { memoryAuthStorage } from "../src/core/AuthStorage";
 import { jwtAuthMetadataProvider } from "../src/appsscript/authMetadataProvider";
+import { NodeUtilities } from "@gasboost/fake-node";
+import { JwtService } from "../../auth-core/src/jwt/JwtService";
+import { RefreshService } from "../../auth-core/src/jwt/RefreshService";
+import { Session as ServerSession } from "../../auth-core/src/domain/Session";
+import { User } from "../../auth-core/src/domain/User";
+import type { AppsScriptAuthRepository } from "../../auth-core/src/storage/AppsScriptAuthRepository";
+import type { AppsScriptSessionStorage } from "../../auth-core/src/storage/AppsScriptSessionStorage";
 
 type Session = { token: string; refreshToken: string; user: { id: string } };
 const token = (expiresAt: number) =>
@@ -31,6 +39,81 @@ function fixture() {
   };
   const auth = authClient({ remote, storage, jwt: { refreshLeewayMs: 5000 } });
   return { auth, remote, storage };
+}
+
+function serverFixture() {
+  const storage = memoryAuthStorage();
+  const sessions = new Map<string, ServerSession>();
+  const sessionStorage: AppsScriptSessionStorage = {
+    save: (session) => {
+      sessions.set(session.id, session);
+      return undefined;
+    },
+    get: (id) => sessions.get(id) ?? null,
+    delete: (id) => {
+      sessions.delete(id);
+      return undefined;
+    },
+    cleanupExpired: () => undefined,
+  };
+  const user = new User({ id: "user-1", name: "Alice", accounts: [] });
+  const repository = {
+    user: { find: () => user },
+  } as unknown as AppsScriptAuthRepository;
+  const lock = {
+    getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }),
+  } as unknown as GoogleAppsScript.Lock.LockService;
+  const utilities = new NodeUtilities();
+  const jwt = new JwtService(
+    {
+      secret: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      issuer: "auth",
+      audience: "api",
+      expiresIn: 60_000,
+    },
+    utilities,
+  );
+  const server = new RefreshService(
+    jwt,
+    sessionStorage,
+    repository,
+    undefined,
+    utilities,
+    lock,
+    60_000,
+  );
+  sessionStorage.save(
+    new ServerSession({
+      id: "session-1",
+      userId: user.id,
+      createdAt: new Date(),
+      expiresAt: new Date(Date.now() + 60_000),
+    }),
+  );
+  storage.set(server.issue("session-1").refreshToken);
+  let deliver!: () => void;
+  const remote = {
+    signIn: async (): Promise<Session> => {
+      throw new Error("unused");
+    },
+    signUp: async (): Promise<Session> => {
+      throw new Error("unused");
+    },
+    getSession: async () => null,
+    refreshToken: vi.fn((value: string) => {
+      const result = server.refresh(value);
+      return new Promise<Session>((resolve) => {
+        deliver = () =>
+          resolve({
+            token: result.accessToken,
+            refreshToken: result.refreshToken,
+            user: { id: result.user.id },
+          });
+      });
+    }),
+    signOut: vi.fn(async (value: string) => server.revoke(value)),
+  };
+  return { storage, sessions, remote, deliver: () => deliver() };
 }
 
 describe("JWT client", () => {
@@ -85,6 +168,65 @@ describe("JWT client", () => {
     expect(await pending).toBeNull();
     expect(storage.get()).toBeNull();
     expect(auth.getToken()).toBeNull();
+  });
+
+  it("revokes the rotated server session when refresh wins over signOut in one tab", async () => {
+    const { storage, sessions, remote, deliver } = serverFixture();
+    const oldToken = storage.get()!;
+    const auth = authClient({ remote, storage, jwt: {} });
+    const refreshing = auth.getAccessToken();
+    const signingOut = auth.signOut();
+    await vi.waitFor(() =>
+      expect(remote.signOut).toHaveBeenCalledWith(oldToken),
+    );
+    expect(sessions.get("session-1")?.refreshHash).toBeTruthy();
+    deliver();
+    await signingOut;
+    expect(await refreshing).toBeNull();
+    expect(remote.signOut).toHaveBeenCalledTimes(2);
+    expect(remote.signOut.mock.calls[1]?.[0]).not.toBe(oldToken);
+    expect(sessions.has("session-1")).toBe(false);
+    expect(storage.get()).toBeNull();
+    expect(auth.getToken()).toBeNull();
+  });
+
+  it("retries signOut with the token saved by another tab", async () => {
+    const { storage, sessions, remote, deliver } = serverFixture();
+    const oldToken = storage.get()!;
+    const firstTab = authClient({ remote, storage, jwt: {} });
+    const secondTab = authClient({ remote, storage, jwt: {} });
+    const refreshing = firstTab.getAccessToken();
+    const signingOut = secondTab.signOut();
+    await vi.waitFor(() =>
+      expect(remote.signOut).toHaveBeenCalledWith(oldToken),
+    );
+    deliver();
+    await refreshing;
+    await signingOut;
+    expect(remote.signOut).toHaveBeenCalledTimes(2);
+    expect(remote.signOut.mock.calls[1]?.[0]).not.toBe(oldToken);
+    expect(sessions.has("session-1")).toBe(false);
+    expect(storage.get()).toBeNull();
+  });
+
+  it("revokes the old rotation without clearing a newer sign-in", async () => {
+    const { storage, sessions, remote, deliver } = serverFixture();
+    const auth = authClient({ remote, storage, jwt: {} });
+    const refreshing = auth.getAccessToken();
+    const signingOut = auth.signOut();
+    await vi.waitFor(() => expect(remote.signOut).toHaveBeenCalledTimes(1));
+    remote.signIn = async () => ({
+      token: token(Date.now() + 60_000),
+      refreshToken: "new-login",
+      user: { id: "user-2" },
+    });
+    await auth.signIn(undefined);
+    deliver();
+    await signingOut;
+    expect(await refreshing).toBe(auth.getToken());
+    expect(sessions.has("session-1")).toBe(false);
+    expect(storage.get()).toBe("new-login");
+    expect(auth.getSession()?.user.id).toBe("user-2");
   });
 
   it("preserves refresh state on network failure and clears it on confirmed rejection", async () => {

@@ -85,6 +85,10 @@ export function authClient<
   let comparisonRevision = 0;
   let refreshFlight: Promise<string | null> | null = null;
   let blockedRefreshToken: string | null = null;
+  const refreshRequests = new Set<{
+    sourceToken: string;
+    promise: Promise<TSession>;
+  }>();
 
   function beginRevision(): number {
     refreshFlight = null;
@@ -143,8 +147,13 @@ export function authClient<
     const current = revision;
     try {
       let session: TSession;
+      const request = {
+        sourceToken: stored,
+        promise: remote.refreshToken(stored),
+      };
+      refreshRequests.add(request);
       try {
-        session = await remote.refreshToken(stored);
+        session = await request.promise;
       } catch (error) {
         if (storage.get() !== stored) return refreshAccessToken();
         if (
@@ -162,6 +171,8 @@ export function authClient<
           }
         }
         throw error;
+      } finally {
+        refreshRequests.delete(request);
       }
       if (revision === current && storage.get() === stored) {
         try {
@@ -243,7 +254,12 @@ export function authClient<
     },
     async signOut(): Promise<void> {
       const current = beginRevision();
-      let token = storage.get();
+      let expectedStorage = storage.get();
+      let token = expectedStorage;
+      let revoked = !token || token.trim().length === 0;
+      const pending = [...refreshRequests].filter(
+        (request) => request.sourceToken === expectedStorage,
+      );
       for (
         let attempt = 0;
         token && token.trim() && attempt < (jwt ? 3 : 1);
@@ -251,45 +267,60 @@ export function authClient<
       ) {
         try {
           await remote.signOut(token);
+          revoked = true;
           break;
         } catch (error) {
           let changed = storage.get();
           if (
             jwt &&
-            changed === token &&
+            changed === expectedStorage &&
             typeof error === "object" &&
             error !== null &&
             "code" in error &&
             error.code === "REFRESH_CONFLICT"
           ) {
-            changed = await waitForOtherTab(token, current);
+            const outcomes = await Promise.allSettled(
+              pending.map((request) => request.promise),
+            );
+            let recovered: string | undefined;
+            for (const outcome of outcomes) {
+              if (outcome.status === "fulfilled")
+                recovered = outcome.value.refreshToken;
+            }
+            if (recovered) {
+              token = recovered;
+              continue;
+            }
+            changed = await waitForOtherTab(expectedStorage!, current);
           }
           if (
             !jwt ||
             current !== revision ||
-            changed === token ||
+            changed === expectedStorage ||
             !changed ||
             attempt === 2
           ) {
             if (
               jwt &&
               current === revision &&
-              storage.get() === token &&
+              storage.get() === expectedStorage &&
               typeof error === "object" &&
               error !== null &&
               "code" in error &&
               error.code === "REFRESH_CONFLICT"
             ) {
-              blockedRefreshToken = token;
+              blockedRefreshToken = expectedStorage;
               core.setSession(null);
             }
             throw error;
           }
+          expectedStorage = changed;
           token = changed;
         }
       }
+      if (!revoked) throw new Error("Unable to revoke session");
       // A newer operation or another owner of this storage supersedes this one.
-      if (current === revision && storage.get() === token) {
+      if (current === revision && storage.get() === expectedStorage) {
         core.setSession(null);
         if (current === revision && storage.get() === null) {
           await externalAuth?.signOut();
