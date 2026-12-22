@@ -7,6 +7,7 @@ import type { AuthStorage } from "../core/AuthStorage";
 import {
   appsScriptAuthRemote,
   type AppsScriptAuthRpc,
+  type JwtRefreshRpc,
 } from "./AppsScriptAuthRemote";
 
 type RemoteSession<TClient extends AppsScriptAuthRpc> = NonNullable<
@@ -24,16 +25,20 @@ export function appsScriptAuth<TClient extends AppsScriptAuthRpc>({
   client,
   storage,
   hooks,
+  jwt,
   ...externalOptions
 }: {
   client: TClient;
   storage: AuthStorage;
   hooks?: AuthClientHooks<SignInResult<TClient>>;
+  /** Refresh must use an independent raw RPC client. */
+  jwt?: { refreshClient: JwtRefreshRpc; refreshLeewayMs?: number };
 } & ExternalAuthOptions<RemoteSession<TClient> | SignInResult<TClient>>) {
   const auth = authClient({
-    remote: appsScriptAuthRemote({ client }),
+    remote: appsScriptAuthRemote({ client, refreshClient: jwt?.refreshClient }),
     storage,
     hooks,
+    ...(jwt ? { jwt: { refreshLeewayMs: jwt.refreshLeewayMs } } : {}),
     ...externalOptions,
   });
   return {

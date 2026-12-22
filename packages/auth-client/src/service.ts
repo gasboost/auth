@@ -1,4 +1,4 @@
-import type { MetadataProvider } from "@gasboost/client";
+type SyncMetadataProvider = () => Record<string, unknown> | undefined;
 
 /** GAS backend only. Never forward credentials supplied by a caller. */
 export function clientMetadataProvider({
@@ -7,7 +7,7 @@ export function clientMetadataProvider({
 }: {
   id: string;
   token: string;
-}): MetadataProvider {
+}): SyncMetadataProvider {
   return () => ({ client: { id, token } });
 }
 
@@ -17,6 +17,6 @@ export function clientMetadataProvider({
  */
 export function trustedUserMetadataProvider(
   getUserId: () => string,
-): MetadataProvider {
+): SyncMetadataProvider {
   return () => ({ auth: { userId: getUserId() } });
 }

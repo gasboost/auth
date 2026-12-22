@@ -19,6 +19,31 @@ export type ExternalAuthOptions<TSession extends AuthSession> =
   | { externalAuth?: undefined; getUserId?: (session: TSession) => string }
   | { externalAuth: ExternalAuth; getUserId: (session: TSession) => string };
 
+function expiresSoon(token: string, leewayMs: number): boolean {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return true;
+    const claims = JSON.parse(
+      atob(payload.replace(/-/g, "+").replace(/_/g, "/")),
+    ) as { exp?: unknown };
+    return (
+      typeof claims.exp !== "number" ||
+      claims.exp * 1000 <= Date.now() + leewayMs
+    );
+  } catch {
+    return true;
+  }
+}
+
+function authFailure(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "UNAUTHORIZED"
+  );
+}
+
 export function authClient<
   TSession extends AuthSession,
   TSignInInput,
@@ -31,6 +56,7 @@ export function authClient<
   hooks,
   externalAuth,
   getUserId,
+  jwt,
 }: {
   remote: AuthRemote<
     TSession,
@@ -41,17 +67,53 @@ export function authClient<
   >;
   storage: AuthStorage;
   hooks?: AuthClientHooks<TSignInSession | TSignUpSession>;
+  jwt?: { refreshLeewayMs?: number };
 } & ExternalAuthOptions<TSession | TSignInSession | TSignUpSession>) {
   const core = authCore<TSession | TSignInSession | TSignUpSession>({
     storage,
+    ...(jwt
+      ? {
+          persistedToken: (session: AuthSession) => {
+            if (!session.refreshToken)
+              throw new Error("JWT session requires a refresh token");
+            return session.refreshToken;
+          },
+        }
+      : {}),
   });
   let revision = 0;
   let comparisonRevision = 0;
+  let refreshFlight: Promise<string | null> | null = null;
+  let blockedRefreshToken: string | null = null;
+
+  function beginRevision(): number {
+    refreshFlight = null;
+    return ++revision;
+  }
+
+  async function waitForOtherTab(
+    token: string,
+    current: number,
+  ): Promise<string | null> {
+    for (let attempt = 0; attempt < 180; attempt++) {
+      const changed = storage.get();
+      if (changed !== token) return changed;
+      if (revision !== current) return null;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return storage.get() !== token ? storage.get() : null;
+  }
 
   async function restoreSession(current: number): Promise<TSession | null> {
+    if (jwt) {
+      await getAccessToken();
+      return current === revision
+        ? (core.getSession() as TSession | null)
+        : null;
+    }
     const token = storage.get();
     if (token === null || token.trim().length === 0) {
-      core.setSession(null);
+      if (current === revision) core.setSession(null);
       return null;
     }
     const session = await remote.getSession(token);
@@ -61,11 +123,88 @@ export function authClient<
     return session;
   }
 
+  async function refreshAccessToken(): Promise<string | null> {
+    if (!jwt) return core.getToken();
+    const stored = storage.get();
+    if (!stored) {
+      if (core.getSession()) core.setSession(null, false);
+      return null;
+    }
+    if (stored === blockedRefreshToken) throw new Error("Re-login required");
+    const currentToken = core.getToken();
+    if (
+      core.getSession()?.refreshToken === stored &&
+      currentToken &&
+      !expiresSoon(currentToken, jwt.refreshLeewayMs ?? 30_000)
+    )
+      return currentToken;
+    if (!remote.refreshToken)
+      throw new Error("JWT remote requires refreshToken");
+    const current = revision;
+    try {
+      let session: TSession;
+      try {
+        session = await remote.refreshToken(stored);
+      } catch (error) {
+        if (storage.get() !== stored) return refreshAccessToken();
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "REFRESH_CONFLICT"
+        ) {
+          const changed = await waitForOtherTab(stored, current);
+          if (changed) return refreshAccessToken();
+          if (revision !== current) return core.getToken();
+          if (revision === current && storage.get() === stored) {
+            blockedRefreshToken = stored;
+            core.setSession(null);
+          }
+        }
+        throw error;
+      }
+      if (revision === current && storage.get() === stored) {
+        try {
+          core.setSession(session);
+        } catch (error) {
+          blockedRefreshToken = stored;
+          core.setSession(null, false);
+          throw error;
+        }
+        blockedRefreshToken = null;
+        return session.token;
+      }
+      return core.getToken();
+    } catch (error) {
+      if (
+        authFailure(error) &&
+        revision === current &&
+        storage.get() === stored
+      ) {
+        blockedRefreshToken = stored;
+        core.setSession(null);
+      }
+      throw error;
+    }
+  }
+
+  function getAccessToken(): Promise<string | null> {
+    if (refreshFlight) return refreshFlight;
+    const flight = refreshAccessToken();
+    refreshFlight = flight;
+    void flight
+      .finally(() => {
+        if (refreshFlight === flight) refreshFlight = null;
+      })
+      .catch(() => undefined);
+    return flight;
+  }
+
   async function authenticate<TResult extends TSignInSession | TSignUpSession>(
     operation: () => Promise<TResult>,
     commit: (session: TResult) => void,
   ): Promise<TResult> {
-    const current = ++revision;
+    const current = beginRevision();
     const session = await operation();
     if (current !== revision) return session;
     if (hooks?.afterSignIn) {
@@ -73,14 +212,19 @@ export function authClient<
         await hooks.afterSignIn(session);
       } catch (error) {
         try {
-          await remote.signOut(session.token);
+          await remote.signOut(
+            jwt ? (session.refreshToken ?? session.token) : session.token,
+          );
         } catch {
           // Preserve the consumer hook error even if revocation fails.
         }
         throw error;
       }
     }
-    if (current === revision) commit(session);
+    if (current === revision) {
+      commit(session);
+      blockedRefreshToken = null;
+    }
     return session;
   }
 
@@ -89,6 +233,7 @@ export function authClient<
     getSession: core.getSession,
     getUser: core.getUser,
     getToken: core.getToken,
+    getAccessToken,
     subscribe: core.subscribe,
     signIn(input: TSignInInput): Promise<TSignInSession> {
       return authenticate(() => remote.signIn(input), core.setSession);
@@ -97,10 +242,52 @@ export function authClient<
       return authenticate(() => remote.signUp(input), core.setSession);
     },
     async signOut(): Promise<void> {
-      const current = ++revision;
-      const token = storage.get();
-      if (token !== null && token.trim().length > 0)
-        await remote.signOut(token);
+      const current = beginRevision();
+      let token = storage.get();
+      for (
+        let attempt = 0;
+        token && token.trim() && attempt < (jwt ? 3 : 1);
+        attempt++
+      ) {
+        try {
+          await remote.signOut(token);
+          break;
+        } catch (error) {
+          let changed = storage.get();
+          if (
+            jwt &&
+            changed === token &&
+            typeof error === "object" &&
+            error !== null &&
+            "code" in error &&
+            error.code === "REFRESH_CONFLICT"
+          ) {
+            changed = await waitForOtherTab(token, current);
+          }
+          if (
+            !jwt ||
+            current !== revision ||
+            changed === token ||
+            !changed ||
+            attempt === 2
+          ) {
+            if (
+              jwt &&
+              current === revision &&
+              storage.get() === token &&
+              typeof error === "object" &&
+              error !== null &&
+              "code" in error &&
+              error.code === "REFRESH_CONFLICT"
+            ) {
+              blockedRefreshToken = token;
+              core.setSession(null);
+            }
+            throw error;
+          }
+          token = changed;
+        }
+      }
       // A newer operation or another owner of this storage supersedes this one.
       if (current === revision && storage.get() === token) {
         core.setSession(null);
@@ -112,7 +299,7 @@ export function authClient<
       }
     },
     restoreSession(): Promise<TSession | null> {
-      return restoreSession(++revision);
+      return restoreSession(beginRevision());
     },
     async isSynced(): Promise<boolean> {
       const comparison = ++comparisonRevision;
@@ -129,13 +316,14 @@ export function authClient<
       );
     },
     async sync(): Promise<{ session: TSession | null; synchronized: boolean }> {
-      const current = ++revision;
+      const current = beginRevision();
       const comparison = ++comparisonRevision;
       const session = await restoreSession(current);
       const isCurrent = () =>
         current === revision &&
         comparison === comparisonRevision &&
-        storage.get() === (session?.token ?? null);
+        storage.get() ===
+          (jwt ? (session?.refreshToken ?? null) : (session?.token ?? null));
       if (!isCurrent()) return { session, synchronized: false };
       if (!externalAuth) return { session, synchronized: true };
       const expected = session === null ? null : getUserId(session);

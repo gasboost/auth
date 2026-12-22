@@ -26,6 +26,8 @@ export class AppsScriptPropertiesSessionStorage implements AppsScriptSessionStor
       userId: string;
       createdAt: string;
       expiresAt: string;
+      refreshHash?: string;
+      rotatedAt?: string;
     };
 
     const session = new Session({
@@ -33,6 +35,8 @@ export class AppsScriptPropertiesSessionStorage implements AppsScriptSessionStor
       userId: stored.userId,
       createdAt: new Date(stored.createdAt),
       expiresAt: new Date(stored.expiresAt),
+      ...(stored.refreshHash ? { refreshHash: stored.refreshHash } : {}),
+      ...(stored.rotatedAt ? { rotatedAt: new Date(stored.rotatedAt) } : {}),
     });
 
     if (session.expiresAt.getTime() <= Date.now()) {

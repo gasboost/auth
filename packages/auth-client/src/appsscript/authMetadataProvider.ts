@@ -10,3 +10,14 @@ export function authMetadataProvider(storage: AuthStorage): MetadataProvider {
     return { [AUTH_METADATA_KEY]: { token } satisfies AuthMetadata };
   };
 }
+
+/** Reads a shared JWT AuthClient immediately before each RPC execution. */
+export function jwtAuthMetadataProvider(auth: {
+  getAccessToken(): Promise<string | null>;
+}): MetadataProvider {
+  return async () => {
+    const token = await auth.getAccessToken();
+    if (!token) return undefined;
+    return { [AUTH_METADATA_KEY]: { token } satisfies AuthMetadata };
+  };
+}

@@ -2,6 +2,7 @@
 export interface AuthSession<TUser = unknown> {
   readonly token: string;
   readonly user: TUser | null;
+  readonly refreshToken?: string;
 }
 
 export interface AuthState<TSession extends AuthSession = AuthSession> {

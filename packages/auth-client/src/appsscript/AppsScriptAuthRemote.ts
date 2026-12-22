@@ -23,7 +23,17 @@ export interface AppsScriptAuthRpc {
   getSession(input: {
     sessionId: string;
   }): Promise<{ id: string; user?: unknown } | null>;
-  signOut(input: { sessionId: string }): Promise<unknown>;
+  signOut(input: never): Promise<unknown>;
+}
+
+export interface JwtRefreshRpc {
+  signOut(input: { refreshToken: string }): Promise<unknown>;
+  refreshToken(input: { refreshToken: string }): Promise<{
+    user: unknown;
+    session: { id: string };
+    accessToken: string;
+    refreshToken: string;
+  }>;
 }
 
 type SignInInput<TClient extends AppsScriptAuthRpc> =
@@ -43,7 +53,13 @@ type SignUpInput<TClient extends AppsScriptAuthRpc> =
 function withToken<TResult extends { user: unknown; session: { id: string } }>(
   result: TResult,
 ) {
-  return { ...result, token: result.session.id };
+  return {
+    ...result,
+    token:
+      "accessToken" in result && typeof result.accessToken === "string"
+        ? result.accessToken
+        : result.session.id,
+  };
 }
 
 type RestoredUser<TClient extends AppsScriptAuthRpc> =
@@ -55,8 +71,10 @@ type RestoredUser<TClient extends AppsScriptAuthRpc> =
 
 export function appsScriptAuthRemote<TClient extends AppsScriptAuthRpc>({
   client,
+  refreshClient,
 }: {
   client: TClient;
+  refreshClient?: JwtRefreshRpc;
 }) {
   return {
     async signIn({ provider, input }: SignInInput<TClient>) {
@@ -88,8 +106,29 @@ export function appsScriptAuthRemote<TClient extends AppsScriptAuthRpc>({
       );
     },
     async signOut(token: string): Promise<void> {
-      await client.signOut({ sessionId: token });
+      if (refreshClient) await refreshClient.signOut({ refreshToken: token });
+      else
+        await (
+          client.signOut as (input: { sessionId: string }) => Promise<unknown>
+        )({ sessionId: token });
     },
+    ...(refreshClient
+      ? {
+          async refreshToken(token: string) {
+            const result = await refreshClient.refreshToken({
+              refreshToken: token,
+            });
+            return {
+              ...result,
+              user: result.user as RestoredUser<TClient>,
+              session: result.session as Awaited<
+                ReturnType<TClient["getSession"]>
+              > & {},
+              token: result.accessToken,
+            };
+          },
+        }
+      : {}),
     async getSession(token: string) {
       const session = (await client.getSession({
         sessionId: token,

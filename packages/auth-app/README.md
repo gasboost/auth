@@ -1,5 +1,19 @@
 # @gasboost/auth-app
 
+## JWT RPC
+
+発行側で `AppsScriptAuth` に `jwt` を設定し、認証用 RPC は認証 middleware より前に登録します。`handlers(auth)` は JWT 有効時に `refreshToken({ refreshToken })` を公開し、`signOut` も Refresh Token を受け取ります。`getSession` は JWT モードでは `null` を返します。
+
+```ts
+const authApp = new AppsScript()
+  .calls(handlers(auth))
+  .use(jwtAuthentication(auth.jwt))
+  .use(authorization(policy))
+  .call("privateMethod", handler);
+```
+
+検証専用サービスでは `new JwtVerifier({ secret, issuer, audience }, Utilities)` を `jwtAuthentication(verifier)` に渡します。検証は同期処理で、`principal.userId` に検証済み `sub` を設定するため、既存の `authorization` を利用できます。Refresh Token と PAT は JWT middleware で受理されません。
+
 `@gasboost/auth` と `@gasboost/app` を接続する authentication middleware adapter です。
 
 RPC input とは独立した metadata に session token を含め、RPC 実行前に既存の `auth.session.get(token)` を利用して session を検証します。

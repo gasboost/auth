@@ -1,5 +1,41 @@
 # @gasboost/auth-client
 
+## JWT を使う SPA
+
+`@gasboost/client@^0.9.0` の非同期 MetadataProvider を使います。認証 RPC 用の `rawClient` は metadata provider を付けずに別の queue で作成し、通常の業務 RPC client にだけ provider を付けます。複数のサービス client で同じ `auth` を共有できます。
+
+```ts
+import { localStorageAuthStorage } from "@gasboost/auth-client";
+import {
+  appsScriptAuth,
+  jwtAuthMetadataProvider,
+} from "@gasboost/auth-client/appsscript";
+import { appsScriptClient } from "@gasboost/client";
+
+const storage = localStorageAuthStorage();
+const { client: rawClient } = appsScriptClient<AuthAppType>({
+  transport: authTransport,
+});
+const auth = appsScriptAuth({
+  client: rawClient,
+  storage,
+  jwt: { refreshClient: rawClient },
+});
+const provider = jwtAuthMetadataProvider(auth);
+const { client: serviceA } = appsScriptClient<ServiceAType>({
+  transport: serviceATransport,
+  metadataProviders: [provider],
+});
+const { client: serviceB } = appsScriptClient<ServiceBType>({
+  transport: serviceBTransport,
+  metadataProviders: [provider],
+});
+```
+
+Access Token は `AuthClient` のメモリにのみ保持し、Refresh Token は選択した `AuthStorage` に保存します。リロード後の最初の RPC で復元します。期限が近いときだけ発行元へ更新 RPC を送り、同一タブ内の同時更新は一つにまとめます。JWT の `exp` は更新時刻の判断にだけ利用し、認可はサーバーが行います。通常の RPC は各サービスへ直接送信します。
+
+共有 `localStorage` の複数タブが同時更新した場合、遅いタブは保存済みトークンの変化を確認して再試行します。サーバーは更新直後 10 秒間の旧トークンを競合として扱います。通信障害では保存済み認証状態を維持し、確定した認証失敗では破棄します。応答喪失や新トークンの保存失敗から安全に回復できない場合は再ログインしてください。`localStorage` の Refresh Token は XSS により読み取られるリスクがあります。適切な CSP 等と合わせて保存先を選んでください。
+
 frontend framework / transport 非依存の認証 session lifecycle と、
 Gasboost 標準 auth RPC 向けの Apps Script adapter を提供します。
 

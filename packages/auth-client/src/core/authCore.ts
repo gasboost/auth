@@ -3,8 +3,10 @@ import type { AuthStorage } from "./AuthStorage";
 
 export function authCore<TSession extends AuthSession = AuthSession>({
   storage,
+  persistedToken = (session: TSession) => session.token,
 }: {
   storage: AuthStorage;
+  persistedToken?: (session: TSession) => string;
 }) {
   let state: AuthState<TSession> = Object.freeze({
     session: null,
@@ -14,7 +16,7 @@ export function authCore<TSession extends AuthSession = AuthSession>({
   });
   const listeners = new Set<AuthListener<TSession>>();
 
-  function setSession(session: TSession | null): void {
+  function setSession(session: TSession | null, persist = true): void {
     if (session !== null) {
       if (
         typeof session.token !== "string" ||
@@ -24,9 +26,9 @@ export function authCore<TSession extends AuthSession = AuthSession>({
           "Authentication must return a non-empty session token.",
         );
       }
-      storage.set(session.token);
+      if (persist) storage.set(persistedToken(session));
     } else {
-      storage.remove();
+      if (persist) storage.remove();
     }
     state = Object.freeze({
       session,

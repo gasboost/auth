@@ -2,5 +2,9 @@ export { appsScriptAuth } from "./appsscript/appsScriptAuth";
 export {
   appsScriptAuthRemote,
   type AppsScriptAuthRpc,
+  type JwtRefreshRpc,
 } from "./appsscript/AppsScriptAuthRemote";
-export { authMetadataProvider } from "./appsscript/authMetadataProvider";
+export {
+  authMetadataProvider,
+  jwtAuthMetadataProvider,
+} from "./appsscript/authMetadataProvider";

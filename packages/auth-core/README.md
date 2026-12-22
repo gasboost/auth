@@ -1,5 +1,47 @@
 # @gasboost/auth
 
+## JWT と Refresh Token（opt-in）
+
+JWT を有効にすると従来のサインイン・サインアップ結果に `accessToken` と `refreshToken` が加わります。Access Token は HS256 JWT（`sub` は User ID）です。通常の RPC で検証する際に Session Storage や User Repository を参照しません。
+
+```ts
+import { AppsScriptAuth, JwtVerifier } from "@gasboost/auth";
+
+// 32 バイト以上の暗号学的乱数を base64url にした秘密鍵を、サーバーの設定から読む。
+// 生成例: node -e 'console.log(require("crypto").randomBytes(32).toString("base64url"))'
+const jwtConfig = {
+  secret: PropertiesService.getScriptProperties().getProperty("JWT_SECRET")!,
+  issuer: "https://auth.example.com",
+  audience: "example-api",
+  expiresIn: 15 * 60 * 1000,
+};
+const auth = new AppsScriptAuth({
+  repository,
+  runtime: {
+    utilities: Utilities,
+    session: Session,
+    cacheService: CacheService,
+    propertiesService: PropertiesService,
+    lockService: LockService,
+  },
+  session: { storageType: "properties", expiresIn: 30 * 24 * 60 * 60 * 1000 },
+  jwt: jwtConfig,
+  emailPassword: { enabled: true },
+});
+
+// 別の GAS サービスでは Repository / Session Storage を用意せず検証できる。
+const verifier = new JwtVerifier(jwtConfig, Utilities);
+const claims = verifier.verify(accessToken);
+```
+
+`session.expiresIn` は Refresh Token の有効期間でもあり、更新時に現在時刻から同じ期間へ延長します。`CacheService` は最大 6 時間で、早期消失もあり得ます。30 日などの長期設定には `PropertiesService` または同等のカスタム同期 Storage を使います。カスタム Storage は `Session.refreshHash` と `Session.rotatedAt` を保存・復元してください。旧 Storage のインターフェースはそのまま利用できます。JWT モードの更新は `LockService` の script lock を使用します。
+
+カスタム Storage の `save` は現在の Session レコードを原子的に置き換える必要があります。複数の発行プロジェクトで一つの Storage を共有する場合、GAS の script lock はプロジェクトをまたいで排他できないため、Storage 側で同じ Session に対する排他制御が必要です。
+
+Refresh Token はセッション ID・乱数・MAC からなる不透明な値で、Storage には現在値の SHA-256 のみを保存します。更新時には毎回ローテーションします。旧トークンの同時送信は更新直後 10 秒間だけ `REFRESH_CONFLICT` となり、その後の再利用は Session 全体を失効させます。応答喪失や保存失敗で新しいトークンが得られない場合は再ログインが必要です。履歴一覧は保存しません。署名済みの旧トークンを再利用検知に使います。
+
+JWT モードでは `getSession` RPC は復元に使わず、`refreshToken` RPC を使います。`signOut` は Refresh Token に対応する Session を削除します。発行済み Access Token は `exp` まで有効で、即時失効しません。ユーザーの削除や `user.data` の拒否は次回更新で反映されます。共有鍵を持つサービスは JWT を発行できるため、鍵は信頼する GAS サービスだけに配布し、ブラウザには渡さないでください。
+
 Google Apps Script 向けの認証ライブラリです。
 
 `@gasboost/auth` は、GAS Web App の公開設定とは独立して、アプリケーション上の User / Account / Identity / Session を扱います。
