@@ -67,6 +67,7 @@ describe("JWT", () => {
       password: emailInput.password,
     });
     for (const result of [appsSignUp, appsSignIn, emailSignUp, emailSignIn]) {
+      expect(auth.session.get(result.session.id)).toBeNull();
       expect(result.refreshToken).toMatch(/^r1\./);
       expect(auth.jwt?.verify(result.accessToken!)?.sub).toBe(result.user.id);
       expect(result.hooks).toEqual({ customToken: "public-token" });

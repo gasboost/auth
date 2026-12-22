@@ -44,6 +44,18 @@ function authFailure(error: unknown): boolean {
   );
 }
 
+function sameRefreshSession(first: string, second: string): boolean {
+  const a = first.split(".");
+  const b = second.split(".");
+  return (
+    a.length === 4 &&
+    b.length === 4 &&
+    a[0] === "r1" &&
+    b[0] === "r1" &&
+    a[1] === b[1]
+  );
+}
+
 export function authClient<
   TSession extends AuthSession,
   TSignInInput,
@@ -287,7 +299,7 @@ export function authClient<
               if (outcome.status === "fulfilled")
                 recovered = outcome.value.refreshToken;
             }
-            if (recovered) {
+            if (recovered && sameRefreshSession(expectedStorage!, recovered)) {
               token = recovered;
               continue;
             }
@@ -298,6 +310,7 @@ export function authClient<
             current !== revision ||
             changed === expectedStorage ||
             !changed ||
+            !sameRefreshSession(expectedStorage!, changed) ||
             attempt === 2
           ) {
             if (
@@ -330,7 +343,7 @@ export function authClient<
       }
     },
     restoreSession(): Promise<TSession | null> {
-      return restoreSession(beginRevision());
+      return restoreSession(jwt ? revision : beginRevision());
     },
     async isSynced(): Promise<boolean> {
       const comparison = ++comparisonRevision;
@@ -347,7 +360,7 @@ export function authClient<
       );
     },
     async sync(): Promise<{ session: TSession | null; synchronized: boolean }> {
-      const current = beginRevision();
+      const current = jwt ? revision : beginRevision();
       const comparison = ++comparisonRevision;
       const session = await restoreSession(current);
       const isCurrent = () =>

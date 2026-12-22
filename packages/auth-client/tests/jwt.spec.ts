@@ -117,6 +117,69 @@ function serverFixture() {
 }
 
 describe("JWT client", () => {
+  it("does not revoke a different session signed in by another tab", async () => {
+    const storage = memoryAuthStorage();
+    const oldToken = "r1.session-a.old.signature";
+    const newToken = "r1.session-b.new.signature";
+    storage.set(oldToken);
+    let rejectLogout!: (error: unknown) => void;
+    const remote = {
+      signIn: async (): Promise<Session> => ({
+        token: token(Date.now() + 60_000),
+        refreshToken: newToken,
+        user: { id: "user-b" },
+      }),
+      signUp: async (): Promise<Session> => {
+        throw new Error("unused");
+      },
+      getSession: async () => null,
+      refreshToken: async (): Promise<Session> => {
+        throw new Error("unused");
+      },
+      signOut: vi.fn(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectLogout = reject;
+          }),
+      ),
+    };
+    const first = authClient({ remote, storage, jwt: {} });
+    const second = authClient({ remote, storage, jwt: {} });
+    const logout = first.signOut();
+    await second.signIn(undefined);
+    rejectLogout({ code: "REFRESH_CONFLICT" });
+    await expect(logout).rejects.toEqual({ code: "REFRESH_CONFLICT" });
+    expect(remote.signOut).toHaveBeenCalledTimes(1);
+    expect(remote.signOut).toHaveBeenCalledWith(oldToken);
+    expect(storage.get()).toBe(newToken);
+    expect(second.getSession()?.user.id).toBe("user-b");
+  });
+
+  it("shares refresh across concurrent restore and sync", async () => {
+    const { auth, remote, storage } = fixture();
+    storage.set("refresh-old");
+    let resolve!: (session: Session) => void;
+    remote.refreshToken.mockImplementationOnce(
+      () =>
+        new Promise<Session>((done) => {
+          resolve = done;
+        }),
+    );
+    const first = auth.restoreSession();
+    const second = auth.restoreSession();
+    const syncing = auth.sync();
+    expect(remote.refreshToken).toHaveBeenCalledTimes(1);
+    resolve({
+      token: token(Date.now() + 60_000),
+      refreshToken: "refresh-new",
+      user: { id: "user-1" },
+    });
+    expect((await first)?.refreshToken).toBe("refresh-new");
+    expect((await second)?.refreshToken).toBe("refresh-new");
+    expect((await syncing).synchronized).toBe(true);
+    expect(storage.get()).toBe("refresh-new");
+  });
+
   it("keeps access tokens in memory and refreshes only near expiry", async () => {
     const { auth, remote, storage } = fixture();
     const first = await auth.signIn(undefined);
