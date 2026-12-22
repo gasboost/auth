@@ -1,5 +1,6 @@
 export { authErrorHandler } from "./authErrorHandler";
 export { authentication } from "./authentication";
+export { jwtAuthentication } from "./jwtAuthentication";
 export { authorization } from "./authorization";
 export {
   authorizationHandlers,

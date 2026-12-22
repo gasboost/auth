@@ -24,6 +24,8 @@ export class AppsScriptCacheSessionStorage implements AppsScriptSessionStorage {
       userId: string;
       createdAt: string;
       expiresAt: string;
+      refreshHash?: string;
+      rotatedAt?: string;
     };
 
     return new Session({
@@ -31,6 +33,8 @@ export class AppsScriptCacheSessionStorage implements AppsScriptSessionStorage {
       userId: data.userId,
       createdAt: new Date(data.createdAt),
       expiresAt: new Date(data.expiresAt),
+      ...(data.refreshHash ? { refreshHash: data.refreshHash } : {}),
+      ...(data.rotatedAt ? { rotatedAt: new Date(data.rotatedAt) } : {}),
     });
   }
 

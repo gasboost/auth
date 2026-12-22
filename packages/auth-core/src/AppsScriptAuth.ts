@@ -23,18 +23,24 @@ import type { SessionStorageType } from "./factory/sessionStorageFactory";
 import { sessionStorageFactory } from "./factory/sessionStorageFactory";
 import type { AuthHooks } from "./hooks/AuthHooks";
 import { AppsScriptAuthRepository } from "./storage/AppsScriptAuthRepository";
+import { JwtService, type JwtOptions } from "./jwt/JwtService";
+import { RefreshService } from "./jwt/RefreshService";
+import type { AppsScriptSessionStorage } from "./storage/AppsScriptSessionStorage";
 
 type SessionConfig = {
-  storageType: SessionStorageType;
   /** Session duration in milliseconds. Defaults to 20 minutes. */
   expiresIn?: number;
-};
+} & (
+  | { storageType: SessionStorageType; storage?: never }
+  | { storage: AppsScriptSessionStorage; storageType?: never }
+);
 
 type AppsScriptRuntime = {
   utilities: GoogleAppsScript.Utilities.Utilities;
   session: GoogleAppsScript.Base.Session;
   cacheService: GoogleAppsScript.Cache.CacheService;
   propertiesService: GoogleAppsScript.Properties.PropertiesService;
+  lockService?: GoogleAppsScript.Lock.LockService;
 };
 
 type PatOptions = { enabled: boolean };
@@ -44,6 +50,7 @@ type AppsScriptAuthConfig<
   THookResult = undefined,
   TData = never,
   TPat extends PatOptions | undefined = PatOptions | undefined,
+  TJwt extends JwtOptions | undefined = JwtOptions | undefined,
 > = {
   repository: AppsScriptAuthRepository;
   session: SessionConfig;
@@ -54,6 +61,7 @@ type AppsScriptAuthConfig<
   user?: { data: UserDataProvider<TData> };
   pat?: TPat;
   trustedClients?: readonly TrustedClient[];
+  jwt?: TJwt;
 };
 
 type AppsScriptAuthPasswordApi<TEmailPassword> = TEmailPassword extends {
@@ -70,15 +78,28 @@ type PatApi<TPat> = TPat extends PatOptions
   ? PatApiForEnabled<TPat["enabled"]>
   : undefined;
 
+type JwtMethods<T> = {
+  [K in keyof T]: T[K] extends (...args: infer A) => infer R
+    ? (
+        ...args: A
+      ) => R & { readonly accessToken: string; readonly refreshToken: string }
+    : T[K];
+};
+
 export class AppsScriptAuth<
   TEmailPassword extends EmailPasswordAuthOptions | undefined = undefined,
   THookResult = undefined,
   TData = never,
   const TPat extends PatOptions | undefined = PatOptions | undefined,
+  const TJwt extends JwtOptions | undefined = undefined,
 > {
-  public readonly signIn: AppsScriptAuthSignIn<THookResult, TData>;
+  public readonly signIn: TJwt extends JwtOptions
+    ? JwtMethods<AppsScriptAuthSignIn<THookResult, TData>>
+    : AppsScriptAuthSignIn<THookResult, TData>;
 
-  public readonly signUp: AppsScriptAuthSignUp<THookResult, TData>;
+  public readonly signUp: TJwt extends JwtOptions
+    ? JwtMethods<AppsScriptAuthSignUp<THookResult, TData>>
+    : AppsScriptAuthSignUp<THookResult, TData>;
 
   public readonly session: AppsScriptAuthSession<TData>;
 
@@ -93,6 +114,11 @@ export class AppsScriptAuth<
   public readonly trustedClient: TrustedClientVerifier;
 
   public readonly pat: PatApi<TPat>;
+  /** Present only when JWT mode is configured. */
+  public readonly jwt: TJwt extends JwtOptions ? JwtService : undefined;
+  public readonly refresh: TJwt extends JwtOptions
+    ? RefreshService<TData>
+    : undefined;
 
   constructor({
     repository,
@@ -104,7 +130,8 @@ export class AppsScriptAuth<
     user,
     pat,
     trustedClients = [],
-  }: AppsScriptAuthConfig<TEmailPassword, THookResult, TData, TPat>) {
+    jwt,
+  }: AppsScriptAuthConfig<TEmailPassword, THookResult, TData, TPat, TJwt>) {
     this.trustedClient = new TrustedClientVerifier(
       trustedClients,
       runtime.utilities,
@@ -123,12 +150,42 @@ export class AppsScriptAuth<
         : undefined
     ) as PatApi<TPat>;
 
-    const sessionStorage = sessionStorageFactory(session.storageType, {
-      cacheService: runtime.cacheService,
-      propertiesService: runtime.propertiesService,
-    });
+    const sessionStorage =
+      session.storage ??
+      sessionStorageFactory(session.storageType!, {
+        cacheService: runtime.cacheService,
+        propertiesService: runtime.propertiesService,
+      });
 
     const expiresIn = session.expiresIn ?? 60 * 20 * 1000;
+    if (jwt && (!Number.isSafeInteger(expiresIn) || expiresIn < 1000))
+      throw new Error("Invalid session TTL");
+    if (
+      jwt &&
+      !session.storage &&
+      session.storageType === "cache" &&
+      expiresIn > 6 * 60 * 60 * 1000
+    ) {
+      throw new Error("CacheService sessions cannot exceed six hours");
+    }
+    if (jwt && !runtime.lockService)
+      throw new Error("JWT refresh requires LockService");
+    this.jwt = (
+      jwt ? new JwtService(jwt, runtime.utilities) : undefined
+    ) as typeof this.jwt;
+    this.refresh = (
+      this.jwt && runtime.lockService
+        ? new RefreshService(
+            this.jwt,
+            sessionStorage,
+            repository,
+            user?.data,
+            runtime.utilities,
+            runtime.lockService,
+            expiresIn,
+          )
+        : undefined
+    ) as typeof this.refresh;
 
     const emailPasswordConfig = emailPassword
       ? new EmailPasswordAuthConfig(emailPassword)
@@ -138,7 +195,7 @@ export class AppsScriptAuth<
       ? new AppsScriptAuthenticationConfig(appsScript)
       : undefined;
 
-    this.signIn = new AppsScriptAuthSignIn<THookResult, TData>({
+    const signIn = new AppsScriptAuthSignIn<THookResult, TData>({
       sessionStorage,
       userData: user?.data,
       repository,
@@ -154,7 +211,7 @@ export class AppsScriptAuth<
         : {}),
     });
 
-    this.signUp = new AppsScriptAuthSignUp<THookResult, TData>({
+    const signUp = new AppsScriptAuthSignUp<THookResult, TData>({
       afterSignIn: hooks?.afterSignIn,
       sessionStorage,
       userData: user?.data,
@@ -173,6 +230,45 @@ export class AppsScriptAuth<
     });
 
     this.signOut = new AppsScriptAuthSignOut(sessionStorage);
+
+    if (this.refresh) {
+      const refresh = this.refresh;
+      const withTokens = <T extends { session: { id: string } }>(result: T) => {
+        try {
+          return { ...result, ...refresh.issue(result.session.id) };
+        } catch (error) {
+          try {
+            sessionStorage.delete(result.session.id);
+          } catch {
+            /* Preserve issue error. */
+          }
+          throw error;
+        }
+      };
+      const signInEmail = signIn.email;
+      const signInAppsScript = signIn.appsScript;
+      const signUpEmail = signUp.email;
+      const signUpAppsScript = signUp.appsScript;
+      signIn.email = (credential) => {
+        const result = signInEmail(credential);
+        return withTokens(result);
+      };
+      signIn.appsScript = (credential) => {
+        const result = signInAppsScript(credential);
+        return withTokens(result);
+      };
+      signUp.email = (input) => {
+        const result = signUpEmail(input);
+        return withTokens(result);
+      };
+      signUp.appsScript = (input) => {
+        const result = signUpAppsScript(input);
+        return withTokens(result);
+      };
+    }
+
+    this.signIn = signIn as typeof this.signIn;
+    this.signUp = signUp as typeof this.signUp;
 
     this.password = (
       emailPasswordConfig?.passwordReset

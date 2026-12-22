@@ -3,6 +3,13 @@ export {
   type TrustedClient,
 } from "./api/TrustedClientVerifier";
 export { AppsScriptAuth } from "./AppsScriptAuth";
+export {
+  JwtService,
+  JwtVerifier,
+  type JwtOptions,
+  type VerifiedJwt,
+} from "./jwt/JwtService";
+export { RefreshService } from "./jwt/RefreshService";
 export { AppsScriptAuthorization } from "./authorization/AppsScriptAuthorization";
 
 export type { AppsScriptAuthRepository } from "./storage/AppsScriptAuthRepository";
@@ -32,6 +39,8 @@ export { authPattern, type AuthPattern } from "./AuthPattern";
 
 export { Account } from "./domain/Account";
 export { User } from "./domain/User";
+export { Session, type SessionId } from "./domain/Session";
+export type { AppsScriptSessionStorage } from "./storage/AppsScriptSessionStorage";
 
 export { HashedPassword, Password } from "./domain/Password";
 export { PasswordCredential } from "./domain/PasswordCredential";

@@ -25,6 +25,7 @@ export class AppsScriptAuthSession<TData = never> {
 
   public get(sessionId: SessionId): SessionDTO | null {
     const session = this.sessionStorage.get(sessionId);
+    if (session?.refreshHash) return null;
     if (session && session.isExpired(new Date())) {
       this.sessionStorage.delete(session.id);
       return null;

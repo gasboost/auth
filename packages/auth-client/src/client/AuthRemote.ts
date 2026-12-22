@@ -15,4 +15,5 @@ export interface AuthRemote<
   signUp(input: TSignUpInput): Promise<TSignUpSession>;
   signOut(token: string): Promise<void>;
   getSession(token: string): Promise<TSession | null>;
+  refreshToken?(token: string): Promise<TSession>;
 }

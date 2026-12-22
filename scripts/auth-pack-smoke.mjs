@@ -28,6 +28,7 @@ const packages = [
       "AccountDTO",
       "SessionDTO",
       "AppsScriptAuth",
+      "JwtVerifier",
       "AppsScriptAuthPat",
       "TrustedClientVerifier",
       "AppsScriptAuthorization",
@@ -43,7 +44,7 @@ const packages = [
     name: "@gasboost/auth-client",
     directory: join(rootDirectory, "packages", "auth-client"),
     peers: {
-      "@gasboost/client": "^0.5.0 || ^0.6.0 || ^0.7.0 || ^0.8.0",
+      "@gasboost/client": "^0.5.0 || ^0.6.0 || ^0.7.0 || ^0.8.0 || ^0.9.0",
     },
     exports: [
       "authCore",
@@ -57,6 +58,7 @@ const packages = [
         "appsScriptAuth",
         "appsScriptAuthRemote",
         "authMetadataProvider",
+        "jwtAuthMetadataProvider",
       ],
       "./service": ["clientMetadataProvider", "trustedUserMetadataProvider"],
       "./metadata": ["AUTH_METADATA_KEY", "isAuthMetadata"],
@@ -67,6 +69,7 @@ const packages = [
     directory: join(rootDirectory, "packages", "auth-app"),
     exports: [
       "authentication",
+      "jwtAuthentication",
       "authErrorHandler",
       "authorization",
       "authorizationHandlers",
@@ -79,7 +82,7 @@ const packages = [
     ],
     peers: {
       "@gasboost/app": "^5.5.0",
-      "@gasboost/auth": "^0.16.0 || ^0.17.0",
+      "@gasboost/auth": "^0.16.0 || ^0.17.0 || ^0.18.0",
     },
   },
   {
@@ -87,7 +90,7 @@ const packages = [
     directory: join(rootDirectory, "packages", "auth-sheetorm"),
     exports: ["SheetOrmAuthRepository", "SheetOrmAuthorizationRepository"],
     peers: {
-      "@gasboost/auth": "^0.15.0 || ^0.16.0 || ^0.17.0",
+      "@gasboost/auth": "^0.15.0 || ^0.16.0 || ^0.17.0 || ^0.18.0",
       "@gasboost/sheetorm": "^3.1.0 || ^4.0.0",
     },
   },
@@ -97,7 +100,7 @@ const packages = [
     exports: ["FirebaseAuthHook", "firebaseAuthHandlers"],
     peers: {
       "@gasboost/app": "^5.2.0",
-      "@gasboost/auth-app": "^0.12.0",
+      "@gasboost/auth-app": "^0.12.0 || ^0.13.0",
     },
   },
 ];
